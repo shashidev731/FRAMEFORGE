@@ -1,6 +1,8 @@
 package com.frameforge.app.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimelineVideoTransitionsTest {
@@ -70,6 +72,37 @@ class TimelineVideoTransitionsTest {
         assertEquals(0L, timelineCrossfadeDurationMs(outgoing, incoming.copy(gapBeforeMs = 200L)))
         assertEquals(0L, timelineCrossfadeDurationMs(outgoing, incoming.copy(trackIndex = 100)))
         assertEquals(0L, timelineCrossfadeDurationMs(outgoing, incoming.copy(projectId = "other")))
+    }
+
+    @Test
+    fun crossfadeRequiresImmediatePositionNeighbors() {
+        val outgoing = clip(clipId = "out", position = 0, fadeOutMs = 1_000L)
+        val skipped = clip(clipId = "skipped", position = 2, startMs = 3_000L, fadeInMs = 1_000L)
+
+        assertEquals(0L, timelineCrossfadeDurationMs(outgoing, skipped))
+    }
+
+    @Test
+    fun compositorOnlySuppressesFadeOutWhenTheFullOverlapIsPersisted() {
+        val outgoing = clip(
+            clipId = "out",
+            position = 0,
+            durationMs = 4_000L,
+            startMs = 0L,
+            fadeOutMs = 1_000L
+        )
+        val incoming = clip(
+            clipId = "in",
+            position = 1,
+            durationMs = 3_000L,
+            startMs = 3_000L,
+            fadeInMs = 1_000L
+        )
+
+        assertTrue(hasRenderableTimelineCrossfade(outgoing, incoming))
+        assertFalse(hasRenderableTimelineCrossfade(outgoing, incoming.copy(timelineStartMs = 3_500L)))
+        assertFalse(hasRenderableTimelineCrossfade(outgoing, incoming.copy(timelineStartMs = 4_000L)))
+        assertFalse(hasRenderableTimelineCrossfade(outgoing, incoming.copy(position = 2)))
     }
 
     @Test

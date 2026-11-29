@@ -21,6 +21,7 @@ internal fun normalizedCrossfadeDurationMs(
 ): Long {
     if (!isVisualTimelineClip(outgoing) || !isVisualTimelineClip(incoming)) return 0L
     if (outgoing.projectId != incoming.projectId || outgoing.trackIndex != incoming.trackIndex) return 0L
+    if (incoming.position.toLong() != outgoing.position.toLong() + 1L) return 0L
     if (incoming.gapBeforeMs > 0L) return 0L
     return requestedDurationMs.coerceAtLeast(0L).coerceAtMost(
         minOf(effectiveClipDurationMs(outgoing), effectiveClipDurationMs(incoming))
@@ -46,6 +47,28 @@ internal fun timelineCrossfadeDurationMs(
         incoming.videoFadeOutMs
     ).first
     return normalizedCrossfadeDurationMs(outgoing, incoming, minOf(outgoingFadeOut, incomingFadeIn))
+}
+
+/**
+ * Checks persisted timeline offsets before the compositor suppresses the outgoing fade.
+ * Layout may request an overlap before offsets are reflowed, so this check is intentionally
+ * separate from timelineCrossfadeDurationMs(), which is also used by timeline reflow.
+ */
+internal fun hasRenderableTimelineCrossfade(
+    outgoing: TimelineClipEntity,
+    incoming: TimelineClipEntity
+): Boolean {
+    val requestedOverlapMs = timelineCrossfadeDurationMs(outgoing, incoming)
+    if (requestedOverlapMs <= 0L) return false
+
+    val outgoingStartMs = outgoing.timelineStartMs.coerceAtLeast(0L)
+    val incomingStartMs = incoming.timelineStartMs.coerceAtLeast(0L)
+    if (incomingStartMs < outgoingStartMs) return false
+
+    val outgoingEndMs = saturatingTimelineEndMs(outgoingStartMs, effectiveClipDurationMs(outgoing))
+    val incomingEndMs = saturatingTimelineEndMs(incomingStartMs, effectiveClipDurationMs(incoming))
+    val actualOverlapMs = (minOf(outgoingEndMs, incomingEndMs) - incomingStartMs).coerceAtLeast(0L)
+    return actualOverlapMs >= requestedOverlapMs
 }
 
 /**

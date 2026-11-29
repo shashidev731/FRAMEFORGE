@@ -9,7 +9,7 @@ import com.frameforge.app.data.TimelineClipEntity
 import com.frameforge.app.data.TimelineTrackGroup
 import com.frameforge.app.data.effectiveClipDurationMs
 import com.frameforge.app.data.timelineClipVideoOpacity
-import com.frameforge.app.data.timelineCrossfadeDurationMs
+import com.frameforge.app.data.hasRenderableTimelineCrossfade
 
 internal data class TimelineVisualInput(
     val trackIndex: Int,
@@ -84,7 +84,7 @@ internal class TimelineVideoCompositorSettings(
             ?: return StaticOverlaySettings.Builder().setAlphaScale(0f).build()
         val positionMs = (presentationTimeUs / 1_000L).coerceAtLeast(0L)
         val hasCrossfadeToNext = input.nextClip?.let {
-            timelineCrossfadeDurationMs(input.clip, it) > 0L
+            hasRenderableTimelineCrossfade(input.clip, it)
         } == true
         val alpha = timelineClipVideoOpacity(
             input.clip,
