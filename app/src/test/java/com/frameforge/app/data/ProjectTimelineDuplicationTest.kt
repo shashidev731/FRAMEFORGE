@@ -24,7 +24,7 @@ class ProjectTimelineDuplicationTest {
         projectId = projectId,
         mediaUri = mediaUri,
         displayName = id,
-        mimeType = if (trackIndex == 1) "audio/mp4" else "video/mp4",
+        mimeType = if (trackIndex in 1..99) "audio/mp4" else "video/mp4",
         trackIndex = trackIndex,
         position = position,
         trimStartMs = trimStartMs,
@@ -82,7 +82,7 @@ class ProjectTimelineDuplicationTest {
         assertEquals(listOf(0, 3, 100), copied.map { it.trackIndex })
         assertEquals(listOf("copy-1", "copy-2", "copy-3"), copied.map { it.clipId })
         assertTrue(copied.all { it.projectId == "copy" && it.createdAt == 99L })
-        assertEquals(source.map { it.copy(projectId = "copy", createdAt = 99L) }, copied)
+        assertEquals(\n            source.mapIndexed { index, clip ->\n                clip.copy(clipId = copied[index].clipId, projectId = "copy", createdAt = 99L)\n            },\n            copied\n        )
         assertNotEquals(source.first().clipId, copied.first().clipId)
         assertTrue(source.all { it.projectId == "source" })
     }

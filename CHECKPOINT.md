@@ -4,7 +4,7 @@
 - **Repository:** https://github.com/shashidev731/FRAMEFORGE
 - **Branch:** main
 - **Last fully CI-verified code baseline:** ff439e84d2a4cd870d77749ca9ea16e84d552aba (CI run #259, success)
-- **Current verified code checkpoint:** `f7c8eaa675f02ad65a2ef2c3c55aa6b859c2712d`, included in successful CI run #259 via its documentation descendant `ff439e84d2a4cd870d77749ca9ea16e84d552aba`. It includes source-URI-scoped photo history and the Media3 multi-input preview graph. The next change in this commit makes project duplication copy timeline clips atomically; its CI result is pending.
+- **Current code checkpoint:** `d30e68b6992c66a0ecf9cd15690c83f1df2bf4cb` adds atomic timeline-aware project duplication and atomic project deletion. CI run #260 built the debug APK and passed lint, but one new unit test failed because its expected value incorrectly retained source clip IDs instead of the deliberately regenerated destination IDs. The repair in the current commit corrects that assertion and marks track 3 as audio in the test fixture. Await CI #261 before calling the feature verified.
 - **Completion:** Not 100% complete. Code coverage, CI verification, and physical-device verification are tracked separately.
 
 ## 1. Latest verified CI and artifacts
@@ -43,7 +43,7 @@ The release artifact is unsigned because no private release-signing secrets were
 | Accessibility, performance and security | PARTIAL | Basic contrast/touch-target work and bounded image analysis exist. Full accessibility, stress, privacy and security audits remain. |
 | Release packaging | CI-VERIFIED, UNSIGNED | Debug and unsigned release APK artifacts build and validate. A production keystore and signed-release verification are still required. |
 
-## 3. Recent code changes\n\n- Current change: project duplication now copies visual, overlay and audio timeline rows with new clip IDs, preserving trim, gap, speed, fades, volume, filters, text and media references. Project row and clip copies are committed atomically. Project deletion is also wrapped in a single Room transaction. Added deterministic unit tests for cross-track copies, preserved edit state, empty projects, foreign-project rejection and duplicate-ID rejection.
+## 3. Recent code changes\n\n- Project duplication: `ProjectRepository.duplicate` now copies every source timeline row into the duplicate project with fresh clip IDs inside one Room transaction. Trims, gaps, speed, track assignments, audio mix, fades, filters, rotation, text overlays, source URIs and ordering are preserved. Project deletion now removes history, timeline rows and the project row atomically. CI #260 debug build and lint passed; the first unit-test run exposed an incorrect expected-ID assertion in the new test, fixed in the current commit. The fixture now also identifies audio on any audio track (1–99), including track 3.\n\n- Current change: project duplication now copies visual, overlay and audio timeline rows with new clip IDs, preserving trim, gap, speed, fades, volume, filters, text and media references. Project row and clip copies are committed atomically. Project deletion is also wrapped in a single Room transaction. Added deterministic unit tests for cross-track copies, preserved edit state, empty projects, foreign-project rejection and duplicate-ID rejection.
 
 - `36036ab`: added exact encoded-URI prefix predicates and source-specific Room DAO queries for photo history.
 - `a9a956f`: routed photo snapshot recording, loading, undo, redo, and clearing through source-specific DAO operations.
@@ -71,7 +71,7 @@ The earlier instruction incorrectly included #174, #177 and #178 among cancelled
 
 ## 5. Remaining work — do not mark complete
 
-1. Verify atomic timeline-aware project duplication in CI, then validate duplicated projects reopen independently on a physical device. Photo-edit history is not cloned yet.\n2. Verify the existing per-clip video fade-in/fade-out implementation and validate fade rendering on a physical device. Cross-dissolve between adjacent clips remains unsupported.
+1. Verify the project-duplication test correction in CI #261, then validate duplicated projects reopen independently on a physical device. Photo-edit history is not cloned yet.\n2. Verify the existing per-clip video fade-in/fade-out implementation and validate fade rendering on a physical device. Cross-dissolve between adjacent clips remains unsupported.
 3. Validate legacy Room migration on Android API 26–current devices/emulators, including the current track-0 audio allocation behavior.
 4. Extend state-restoring undo/redo to any remaining non-photo editing tools; photo edit state restoration is implemented in the current main branch.
 5. Validate timeline preview/export synchronization, audio mixing, cancellation and process-death recovery on physical devices.
