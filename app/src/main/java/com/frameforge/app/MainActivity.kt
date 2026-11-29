@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             FrameforgeTheme(darkTheme = darkTheme) {
                 FrameforgeRoot(
-                    ProjectRepository(db.projectDao(), db.editOperationDao(), db.timelineClipDao()),
+                    ProjectRepository(db.projectDao(), db.editOperationDao(), db.timelineClipDao(), db),
                     MediaRepository(db.mediaDao()),
                     EditHistoryRepository(db.editOperationDao()),
                     TimelineRepository(db.timelineClipDao(), db.editOperationDao(), db)

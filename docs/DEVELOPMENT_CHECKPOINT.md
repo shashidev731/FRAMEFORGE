@@ -8,4 +8,4 @@ Do not copy an older feature-completion table into this file. In particular:
 - Physical-device playback, editing, export and recovery validation is still required.
 - FRAMEFORGE must not be declared 100% complete while transitions, device validation and the other items in the root checkpoint remain open.
 
-Last fully CI-verified baseline before this checkpoint refresh: e874fa5ca41e0251d2738484fab661e877a4ad83, GitHub Actions run [#246](https://github.com/shashidev731/FRAMEFORGE/actions/runs/45946732384).
+Last fully CI-verified baseline before the current project-duplication change: ff439e84d2a4cd870d77749ca9ea16e84d552aba, GitHub Actions run [#259](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46113353878). The current change copies the source project's complete timeline into the duplicate with independent clip IDs and wraps duplicate/delete operations in Room transactions; CI verification is pending.

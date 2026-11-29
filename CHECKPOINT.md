@@ -3,8 +3,8 @@
 - **Application:** FRAMEFORGE (com.frameforge.app)
 - **Repository:** https://github.com/shashidev731/FRAMEFORGE
 - **Branch:** main
-- **Last fully CI-verified code baseline:** 9883d0be013bd04ba1770e3a08860ea832fc50b3 (CI run #248, success)
-- **Current code checkpoint:** `f7c8eaa675f02ad65a2ef2c3c55aa6b859c2712d` includes source-URI-scoped photo history queries, independent per-image undo/redo branches, source-specific cleanup, and Photo Studio controls bound to the selected image. It also configures `MultipleInputVideoGraph.Factory` for `CompositionPlayer`, required for separate visual sequences in editor preview. These changes do not alter the Room schema. **CI is unverified:** the connected GitHub status endpoint returned no status entries, and the available workflow-run lookup only returns pull-request-triggered runs (none were returned for these push commits). Do not mark these commits CI-verified until the Actions run is inspected.
+- **Last fully CI-verified code baseline:** ff439e84d2a4cd870d77749ca9ea16e84d552aba (CI run #259, success)
+- **Current verified code checkpoint:** `f7c8eaa675f02ad65a2ef2c3c55aa6b859c2712d`, included in successful CI run #259 via its documentation descendant `ff439e84d2a4cd870d77749ca9ea16e84d552aba`. It includes source-URI-scoped photo history and the Media3 multi-input preview graph. The next change in this commit makes project duplication copy timeline clips atomically; its CI result is pending.
 - **Completion:** Not 100% complete. Code coverage, CI verification, and physical-device verification are tracked separately.
 
 ## 1. Latest verified CI and artifacts
@@ -13,7 +13,7 @@
 |---|---|---|---|
 | [#244](https://github.com/shashidev731/FRAMEFORGE/actions/runs/45945907747) | cb12671a1400460f86084a5c0c76a11a2b072058 | Success | Debug build, lint, unit tests, release build, APK validation, debug/release artifact upload |
 | [#245](https://github.com/shashidev731/FRAMEFORGE/actions/runs/45946300367) | 57eda5832f4c31584d8d1fdcf9665c4fa61c5837 | Success | Debug build, lint, unit tests, release build, APK validation, artifact upload |
-| [#246](https://github.com/shashidev731/FRAMEFORGE/actions/runs/45946732384) | e874fa5ca41e0251d2738484fab661e877a4ad83 | Success | Debug build, lint, unit tests, release build, APK validation, artifact upload |
+| [#246](https://github.com/shashidev731/FRAMEFORGE/actions/runs/45946732384) | e874fa5ca41e0251d2738484fab661e877a4ad83 | Success | Debug build, lint, unit tests, release build, APK validation, artifact upload |\n| [#259](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46113353878) | ff439e84d2a4cd870d77749ca9ea16e84d552aba | Success | Debug build, lint, unit tests, release build, APK validation, debug/release artifact uploads |
 
 Run #243 failed because the UI attempted to read WorkInfo.inputData, which WorkManager does not expose. Commit #244 replaced that access with a private, ownership-checked request-path marker; #244 then passed the full workflow.
 
@@ -29,7 +29,7 @@ The release artifact is unsigned because no private release-signing secrets were
 | Area | Current status | Evidence / limitation |
 |---|---|---|
 | Android foundation, Compose UI, navigation, dark theme | CI-VERIFIED | Debug and release builds pass in runs #244–#246. |
-| Project management | IMPLEMENTED | Room-backed create/open/rename/duplicate/delete and project metadata. Physical-device workflow not yet audited. |
+| Project management | IMPLEMENTED / PARTIAL | Room-backed create/open/rename/delete. Before this change, duplicate copied only the project row; this change makes it copy every timeline clip with new IDs in the same Room transaction. CI is pending; photo-edit history is not cloned. |
 | Media import and library | IMPLEMENTED | Document picker, persisted URI access/private-copy handling, metadata and thumbnails. Device/provider edge cases still need testing. |
 | Timeline editing | IMPLEMENTED | Tracks, gaps, trims, split, move/reorder, duplicate/delete, clip timing and speed calculations have code and unit coverage. |
 | Visual track composition | IMPLEMENTED / PARTIAL | Main visual sequence plus picture-in-picture overlay sequences. Arbitrary freeform positioning and transitions are not complete. |
@@ -43,7 +43,7 @@ The release artifact is unsigned because no private release-signing secrets were
 | Accessibility, performance and security | PARTIAL | Basic contrast/touch-target work and bounded image analysis exist. Full accessibility, stress, privacy and security audits remain. |
 | Release packaging | CI-VERIFIED, UNSIGNED | Debug and unsigned release APK artifacts build and validate. A production keystore and signed-release verification are still required. |
 
-## 3. Recent code changes
+## 3. Recent code changes\n\n- Current change: project duplication now copies visual, overlay and audio timeline rows with new clip IDs, preserving trim, gap, speed, fades, volume, filters, text and media references. Project row and clip copies are committed atomically. Project deletion is also wrapped in a single Room transaction. Added deterministic unit tests for cross-track copies, preserved edit state, empty projects, foreign-project rejection and duplicate-ID rejection.
 
 - `36036ab`: added exact encoded-URI prefix predicates and source-specific Room DAO queries for photo history.
 - `a9a956f`: routed photo snapshot recording, loading, undo, redo, and clearing through source-specific DAO operations.
@@ -71,13 +71,13 @@ The earlier instruction incorrectly included #174, #177 and #178 among cancelled
 
 ## 5. Remaining work — do not mark complete
 
-1. Verify the new per-clip video fade-in/fade-out implementation in CI, then validate fade rendering on a physical device. Cross-dissolve between adjacent clips remains a separate unsupported feature.
-2. Validate legacy Room migration on Android API 26–current devices/emulators, including the current track-0 audio allocation behavior.
-3. Extend state-restoring undo/redo to any remaining non-photo editing tools; photo edit state restoration is implemented in the current pending-CI change.
-4. Validate timeline preview/export synchronization, audio mixing, cancellation and process-death recovery on physical devices.
-5. Complete accessibility, large-project performance, storage-pressure and security/privacy audits.
-6. Integrate AI only through a real, secure, consent-aware provider or on-device model; keep unavailable speech/cloud features disabled.
-7. Generate and verify a production-signed release after the owner configures a private keystore. Never use the debug key for distribution.
+1. Verify atomic timeline-aware project duplication in CI, then validate duplicated projects reopen independently on a physical device. Photo-edit history is not cloned yet.\n2. Verify the existing per-clip video fade-in/fade-out implementation and validate fade rendering on a physical device. Cross-dissolve between adjacent clips remains unsupported.
+3. Validate legacy Room migration on Android API 26–current devices/emulators, including the current track-0 audio allocation behavior.
+4. Extend state-restoring undo/redo to any remaining non-photo editing tools; photo edit state restoration is implemented in the current main branch.
+5. Validate timeline preview/export synchronization, audio mixing, cancellation and process-death recovery on physical devices.
+6. Complete accessibility, large-project performance, storage-pressure and security/privacy audits.
+7. Integrate AI only through a real, secure, consent-aware provider or on-device model; keep unavailable speech/cloud features disabled.
+8. Generate and verify a production-signed release after the owner configures a private keystore. Never use the debug key for distribution.
 
 ## 6. Next action
 
