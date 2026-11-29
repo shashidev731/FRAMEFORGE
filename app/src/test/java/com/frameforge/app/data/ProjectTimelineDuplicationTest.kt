@@ -82,7 +82,12 @@ class ProjectTimelineDuplicationTest {
         assertEquals(listOf(0, 3, 100), copied.map { it.trackIndex })
         assertEquals(listOf("copy-1", "copy-2", "copy-3"), copied.map { it.clipId })
         assertTrue(copied.all { it.projectId == "copy" && it.createdAt == 99L })
-        assertEquals(\n            source.mapIndexed { index, clip ->\n                clip.copy(clipId = copied[index].clipId, projectId = "copy", createdAt = 99L)\n            },\n            copied\n        )
+        assertEquals(
+            source.mapIndexed { index, clip ->
+                clip.copy(clipId = copied[index].clipId, projectId = "copy", createdAt = 99L)
+            },
+            copied
+        )
         assertNotEquals(source.first().clipId, copied.first().clipId)
         assertTrue(source.all { it.projectId == "source" })
     }
