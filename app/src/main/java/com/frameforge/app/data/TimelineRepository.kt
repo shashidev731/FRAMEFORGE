@@ -104,7 +104,11 @@ class TimelineRepository(
         if (!isVisualTimelineClip(clip)) return
         val (fadeIn, fadeOut) = normalizedClipVideoFades(effectiveClipDurationMs(clip), fadeInMs, fadeOutMs)
         if (fadeIn == clip.videoFadeInMs && fadeOut == clip.videoFadeOutMs) return
-        recordSnapshot(clip.projectId) { dao.setVideoFades(clipId, fadeIn, fadeOut) }
+        recordSnapshot(clip.projectId) {
+            dao.setVideoFades(clipId, fadeIn, fadeOut)
+            // Fade pairs determine same-track overlap, so keep persisted offsets in sync.
+            dao.reflowTrack(clip.projectId, clip.trackIndex)
+        }
     }
 
     /**

@@ -73,6 +73,14 @@ class TimelineVideoTransitionsTest {
     }
 
     @Test
+    fun suppressingOutgoingFadeKeepsTheNormalizedIncomingFadeLength() {
+        val middle = clip(durationMs = 1_000L, fadeInMs = 800L, fadeOutMs = 800L)
+        // The two configured fades normalize to 500 ms each. Suppressing the
+        // outgoing ramp for a cross-dissolve must not lengthen the incoming ramp.
+        assertEquals(0.5f, timelineClipVideoOpacity(middle, 250L, suppressFadeOutForCrossfade = true), 0.0001f)
+    }
+
+    @Test
     fun incomingLayerFadesOverAnOpaqueOutgoingLayer() {
         val outgoing = clip(clipId = "out", position = 0, fadeOutMs = 1_000L)
         val incoming = clip(clipId = "in", position = 1, startMs = 3_000L, fadeInMs = 1_000L)

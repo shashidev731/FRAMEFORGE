@@ -45,7 +45,7 @@ class TimelineExportPathSafetyTest {
         val filesDir = temporaryDirectory()
         try {
             val requestDirectory = File(filesDir, "export-jobs").apply { assertTrueMkdir() }
-            val outside = File(filesDir, "outside.ffjob")
+            val outside = File(filesDir, "outside.ffjob").apply { writeText("outside request") }
             val traversal = File(requestDirectory, "../outside.ffjob")
             assertNull(validatedExportRequestFile(filesDir, traversal.absolutePath))
             assertNotNull(validatedExportRequestFile(filesDir, File(requestDirectory, "valid.ffjob").absolutePath))

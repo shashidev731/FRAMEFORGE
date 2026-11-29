@@ -64,8 +64,12 @@ internal fun timelineClipVideoOpacity(
     if (timelinePositionMs < start || timelinePositionMs >= end) return 0f
 
     val elapsed = timelinePositionMs - start
-    val fadeOutRequest = if (suppressFadeOutForCrossfade) 0L else clip.videoFadeOutMs
-    val (fadeIn, fadeOut) = normalizedClipVideoFades(duration, clip.videoFadeInMs, fadeOutRequest)
+    val (fadeIn, normalizedFadeOut) = normalizedClipVideoFades(
+        duration,
+        clip.videoFadeInMs,
+        clip.videoFadeOutMs
+    )
+    val fadeOut = if (suppressFadeOutForCrossfade) 0L else normalizedFadeOut
     val fadeInOpacity = if (fadeIn == 0L) 1f else
         (elapsed.toDouble() / fadeIn.toDouble()).toFloat().coerceIn(0f, 1f)
     val remaining = duration - elapsed
