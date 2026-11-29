@@ -414,6 +414,70 @@ fun ProjectTimelinePanel(projectId: String, media: List<MediaEntity>, repository
                         }
                         Text("Fade curves are shared by live composition preview and MP4 export. Overlapping fades are proportionally shortened.",
                             color = SurfaceWhite.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
+
+                        val visualTrackClips = clips
+                            .filter {
+                                it.projectId == selectedClip.projectId &&
+                                    it.trackIndex == selectedClip.trackIndex &&
+                                    isVisualTimelineClip(it)
+                            }
+                            .sortedBy { it.position }
+                        val visualClipIndexInTrack = visualTrackClips.indexOfFirst { it.clipId == selectedClip.clipId }
+                        val previousVisualClip = visualTrackClips.getOrNull(visualClipIndexInTrack - 1)
+                        if (previousVisualClip != null) {
+                            val crossfadeRangeMs = minOf(
+                                effectiveClipDurationMs(selectedClip),
+                                effectiveClipDurationMs(previousVisualClip)
+                            ).coerceAtMost(5_000L).toFloat()
+                            if (crossfadeRangeMs > 0f) {
+                                var crossfadeDraft by remember(
+                                    selectedClip.clipId,
+                                    selectedClip.videoFadeInMs,
+                                    selectedClip.gapBeforeMs,
+                                    previousVisualClip.clipId,
+                                    previousVisualClip.videoFadeOutMs,
+                                    selectedClip.trimStartMs,
+                                    selectedClip.trimEndMs,
+                                    selectedClip.speed
+                                ) {
+                                    mutableFloatStateOf(
+                                        minOf(selectedClip.videoFadeInMs, previousVisualClip.videoFadeOutMs)
+                                            .toFloat().coerceIn(0f, crossfadeRangeMs)
+                                    )
+                                }
+                                Text(
+                                    "Cross-dissolve with previous • ${formatTimelineDuration(crossfadeDraft.toLong())}",
+                                    color = SurfaceWhite,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Slider(
+                                    value = crossfadeDraft,
+                                    onValueChange = { crossfadeDraft = it },
+                                    valueRange = 0f..crossfadeRangeMs,
+                                    steps = 9
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            repository.setCrossfadeWithPrevious(
+                                                selectedClip.clipId,
+                                                crossfadeDraft.toLong()
+                                            )
+                                        }
+                                    },
+                                    enabled = crossfadeDraft.toLong() > 0L && (
+                                        selectedClip.videoFadeInMs != crossfadeDraft.toLong() ||
+                                            previousVisualClip.videoFadeOutMs != crossfadeDraft.toLong() ||
+                                            selectedClip.gapBeforeMs != 0L
+                                        )
+                                ) { Text("Apply cross-dissolve") }
+                                Text(
+                                    "The incoming clip fades over the previous clip instead of dipping through black. Preview and MP4 export share this composition.",
+                                    color = SurfaceWhite.copy(alpha = .65f),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
                     }
 
                     if (selectedClip.mimeType.startsWith("video/") || selectedClip.mimeType.startsWith("image/")) {
@@ -504,7 +568,7 @@ fun ProjectTimelinePanel(projectId: String, media: List<MediaEntity>, repository
             }
         }
         Text(
-            "Clips are saved per project. Preview and MP4 export compose the main visual track with separate visual overlay tracks and concurrent audio tracks. Crossfade transitions are not supported yet.",
+            "Clips are saved per project. Preview and MP4 export compose each visual clip as an independent layer, allowing same-track cross-dissolves and concurrent audio tracks.",
             color = Muted, style = MaterialTheme.typography.bodySmall
         )
     }

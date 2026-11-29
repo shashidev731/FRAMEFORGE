@@ -548,23 +548,21 @@ internal fun buildTimelineComposition(
     clips: List<TimelineClipEntity>,
     exportConfiguration: ExportConfiguration? = null
 ): MediaComposition? {
-    // Reuse this filtered order for both Media3 sequences and compositor input IDs.
-    // Tracks with no visible frames must not shift the sequence-to-track mapping.
+    // Every visual clip gets its own sequence so adjacent clips can overlap for a
+    // true cross-dissolve. Stable track/start ordering is shared with compositor input IDs.
     val visualTracks = composableVisualTimelineTracks(clips)
+    val visualInputs = timelineVisualInputs(visualTracks)
     val audioTracks = groupAudioTimelineTracks(clips)
 
     // An audio-only project has no video composition to preview or export.
-    if (visualTracks.isEmpty()) return null
+    if (visualInputs.isEmpty()) return null
 
     val sequences = buildList {
-        // The active primary track (track 0 when present, otherwise the first active visual track)
-        // is the base. Remaining visual sequences are composited above it in ascending order.
-        visualTracks.forEach { track ->
-            buildTimelineTrackSequence(track.clips, VIDEO_TRACK_TYPE, ::effectiveClipDurationMs)
-                ?.let(::add)
+        visualInputs.forEach { input ->
+            buildTimelineVisualClipSequence(input.clip)?.let(::add)
         }
 
-        // Audio tracks occupy 1..99 and are mixed concurrently with the visual layers.
+        // Audio tracks occupy 1..99 and are mixed concurrently with all visual inputs.
         audioTracks.forEach { track ->
             buildTimelineTrackSequence(track.clips, AUDIO_TRACK_TYPE, ::visibleClipDurationMs)
                 ?.let(::add)
@@ -573,9 +571,8 @@ internal fun buildTimelineComposition(
 
     if (sequences.isEmpty()) return null
     val builder = MediaComposition.Builder(sequences)
-    // Visual sequence order matches the sorted visualTracks list; the
-    // compositor positions overlay lanes as picture-in-picture layers.
-    builder.setVideoCompositorSettings(TimelineVideoCompositorSettings(visualTracks))
+    // Input IDs match visualInputs; audio sequences are appended after visual sequences.
+    builder.setVideoCompositorSettings(TimelineVideoCompositorSettings(visualInputs))
     if (exportConfiguration != null) {
         val outputSpec = exportOutputSpec(exportConfiguration)
         val videoEffects: List<Effect> = listOf(
@@ -611,6 +608,22 @@ private fun buildTimelineTrackSequence(
     }
     return sequence.build()
 }
+
+@UnstableApi
+@ExperimentalApi
+private fun buildTimelineVisualClipSequence(clip: TimelineClipEntity): EditedMediaItemSequence? {
+    val durationMs = effectiveClipDurationMs(clip)
+    if (durationMs <= 0L) return null
+    val sequence = EditedMediaItemSequence.Builder(setOf(VIDEO_TRACK_TYPE))
+    val startMs = clip.timelineStartMs.coerceAtLeast(0L)
+    if (startMs > 0L) {
+        val gapUs = startMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L
+        sequence.addGap(gapUs)
+    }
+    sequence.addItem(buildEditedTimelineItem(clip, durationMs))
+    return sequence.build()
+}
+
 @UnstableApi
 @ExperimentalApi
 private fun buildEditedTimelineItem(clip: TimelineClipEntity, durationMs: Long): EditedMediaItem {

@@ -81,11 +81,17 @@ internal fun normalizedClipAudioFades(durationMs: Long, fadeInMs: Long, fadeOutM
  */
 internal fun withSequentialTimelineOffsets(clips: List<TimelineClipEntity>): List<TimelineClipEntity> {
     var cursorMs = 0L
+    var previousClip: TimelineClipEntity? = null
     return clips.sortedBy { it.position }.map { clip ->
         val gapMs = clip.gapBeforeMs.coerceAtLeast(0L)
-        cursorMs = if (gapMs > Long.MAX_VALUE - cursorMs) Long.MAX_VALUE else cursorMs + gapMs
-        val positioned = clip.copy(timelineStartMs = cursorMs)
-        cursorMs = saturatingTimelineEndMs(cursorMs, effectiveClipDurationMs(clip))
+        val afterGapMs = saturatingTimelineEndMs(cursorMs, gapMs)
+        val overlapMs = if (cursorMs == Long.MAX_VALUE) 0L else {
+            previousClip?.let { timelineCrossfadeDurationMs(it, clip) } ?: 0L
+        }
+        val startMs = (afterGapMs - overlapMs).coerceAtLeast(0L)
+        val positioned = clip.copy(timelineStartMs = startMs)
+        cursorMs = maxOf(cursorMs, saturatingTimelineEndMs(startMs, effectiveClipDurationMs(clip)))
+        previousClip = clip
         positioned
     }
 }

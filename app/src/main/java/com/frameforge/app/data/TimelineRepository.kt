@@ -107,6 +107,42 @@ class TimelineRepository(
         recordSnapshot(clip.projectId) { dao.setVideoFades(clipId, fadeIn, fadeOut) }
     }
 
+    /**
+     * Applies a cross-dissolve to the selected visual clip and its immediate predecessor.
+     * The incoming clip fades over the outgoing clip; both sequences overlap on the same track.
+     */
+    suspend fun setCrossfadeWithPrevious(clipId: String, requestedDurationMs: Long): Boolean {
+        val current = dao.find(clipId) ?: return false
+        if (!isVisualTimelineClip(current)) return false
+        val ordered = dao.clipsInTrack(current.projectId, current.trackIndex)
+            .filter(::isVisualTimelineClip)
+            .sortedBy { it.position }
+        val currentIndex = ordered.indexOfFirst { it.clipId == clipId }
+        if (currentIndex <= 0) return false
+        val previous = ordered[currentIndex - 1]
+        val requested = normalizedCrossfadeDurationMs(previous, current.copy(gapBeforeMs = 0L), requestedDurationMs)
+        if (requested <= 0L) return false
+
+        var appliedDurationMs = 0L
+        recordSnapshot(current.projectId) {
+            val (previousFadeIn, previousFadeOut) = normalizedClipVideoFades(
+                effectiveClipDurationMs(previous), previous.videoFadeInMs, requested
+            )
+            val (currentFadeIn, currentFadeOut) = normalizedClipVideoFades(
+                effectiveClipDurationMs(current), requested, current.videoFadeOutMs
+            )
+            appliedDurationMs = minOf(previousFadeOut, currentFadeIn)
+            if (appliedDurationMs > 0L) {
+                dao.setVideoFades(previous.clipId, previousFadeIn, appliedDurationMs)
+                dao.setVideoFades(current.clipId, appliedDurationMs, currentFadeOut)
+                // A deliberate cross-dissolve replaces the selected clip's preceding gap.
+                dao.setGapBefore(current.clipId, 0L)
+                dao.reflowTrack(current.projectId, current.trackIndex)
+            }
+        }
+        return appliedDurationMs > 0L
+    }
+
     suspend fun setSpeed(clipId: String, speed: Float) {
         val clip = dao.find(clipId) ?: return
         if (!clip.mimeType.startsWith("video/") && !clip.mimeType.startsWith("image/")) return

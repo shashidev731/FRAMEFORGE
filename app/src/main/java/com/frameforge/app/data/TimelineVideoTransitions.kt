@@ -13,12 +13,50 @@ internal fun normalizedClipVideoFades(durationMs: Long, fadeInMs: Long, fadeOutM
     return fadeIn to fadeOut
 }
 
+/** Returns the usable overlap requested by an outgoing/incoming clip pair. */
+internal fun normalizedCrossfadeDurationMs(
+    outgoing: TimelineClipEntity,
+    incoming: TimelineClipEntity,
+    requestedDurationMs: Long
+): Long {
+    if (!isVisualTimelineClip(outgoing) || !isVisualTimelineClip(incoming)) return 0L
+    if (outgoing.projectId != incoming.projectId || outgoing.trackIndex != incoming.trackIndex) return 0L
+    if (incoming.gapBeforeMs > 0L) return 0L
+    return requestedDurationMs.coerceAtLeast(0L).coerceAtMost(
+        minOf(effectiveClipDurationMs(outgoing), effectiveClipDurationMs(incoming))
+    )
+}
+
+/** Actual overlap derived from the normalized fade-out/fade-in pair. */
+internal fun timelineCrossfadeDurationMs(
+    outgoing: TimelineClipEntity,
+    incoming: TimelineClipEntity
+): Long {
+    val outgoingDuration = effectiveClipDurationMs(outgoing)
+    val incomingDuration = effectiveClipDurationMs(incoming)
+    if (outgoingDuration <= 0L || incomingDuration <= 0L) return 0L
+    val outgoingFadeOut = normalizedClipVideoFades(
+        outgoingDuration,
+        outgoing.videoFadeInMs,
+        outgoing.videoFadeOutMs
+    ).second
+    val incomingFadeIn = normalizedClipVideoFades(
+        incomingDuration,
+        incoming.videoFadeInMs,
+        incoming.videoFadeOutMs
+    ).first
+    return normalizedCrossfadeDurationMs(outgoing, incoming, minOf(outgoingFadeOut, incomingFadeIn))
+}
+
 /**
- * Returns the clip's compositor opacity at a timeline position.
- * The primary visual track fades against the compositor's black background;
- * overlay tracks fade against the lower visual layers.
+ * During a cross-dissolve the outgoing layer stays opaque while the incoming
+ * layer fades over it. This is a linear alpha dissolve rather than a dip to black.
  */
-internal fun timelineClipVideoOpacity(clip: TimelineClipEntity, timelinePositionMs: Long): Float {
+internal fun timelineClipVideoOpacity(
+    clip: TimelineClipEntity,
+    timelinePositionMs: Long,
+    suppressFadeOutForCrossfade: Boolean = false
+): Float {
     val duration = effectiveClipDurationMs(clip)
     if (duration <= 0L) return 0f
     val start = clip.timelineStartMs.coerceAtLeast(0L)
@@ -26,7 +64,8 @@ internal fun timelineClipVideoOpacity(clip: TimelineClipEntity, timelinePosition
     if (timelinePositionMs < start || timelinePositionMs >= end) return 0f
 
     val elapsed = timelinePositionMs - start
-    val (fadeIn, fadeOut) = normalizedClipVideoFades(duration, clip.videoFadeInMs, clip.videoFadeOutMs)
+    val fadeOutRequest = if (suppressFadeOutForCrossfade) 0L else clip.videoFadeOutMs
+    val (fadeIn, fadeOut) = normalizedClipVideoFades(duration, clip.videoFadeInMs, fadeOutRequest)
     val fadeInOpacity = if (fadeIn == 0L) 1f else
         (elapsed.toDouble() / fadeIn.toDouble()).toFloat().coerceIn(0f, 1f)
     val remaining = duration - elapsed

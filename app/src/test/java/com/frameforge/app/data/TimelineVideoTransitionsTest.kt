@@ -5,20 +5,27 @@ import org.junit.Test
 
 class TimelineVideoTransitionsTest {
     private fun clip(
+        clipId: String = "clip",
+        projectId: String = "project",
+        trackIndex: Int = 0,
+        position: Int = 0,
         durationMs: Long = 4_000L,
         startMs: Long = 0L,
+        gapBeforeMs: Long = 0L,
         speed: Float = 1f,
         fadeInMs: Long = 0L,
         fadeOutMs: Long = 0L
     ) = TimelineClipEntity(
-        clipId = "clip",
-        projectId = "project",
-        mediaUri = "content://media/clip",
-        displayName = "clip",
+        clipId = clipId,
+        projectId = projectId,
+        mediaUri = "content://media/$clipId",
+        displayName = clipId,
         mimeType = "video/mp4",
-        position = 0,
+        trackIndex = trackIndex,
+        position = position,
         durationMs = durationMs,
         timelineStartMs = startMs,
+        gapBeforeMs = gapBeforeMs,
         speed = speed,
         videoFadeInMs = fadeInMs,
         videoFadeOutMs = fadeOutMs,
@@ -53,5 +60,26 @@ class TimelineVideoTransitionsTest {
         assertEquals(1f, timelineClipVideoOpacity(value, 1_000L), 0.0001f)
         assertEquals(0.5f, timelineClipVideoOpacity(value, 1_750L), 0.0001f)
         assertEquals(0f, timelineClipVideoOpacity(value, 2_000L), 0f)
+    }
+
+    @Test
+    fun crossfadeRequiresMatchingVisualTrackAndNoIncomingGap() {
+        val outgoing = clip(clipId = "out", position = 0, fadeOutMs = 1_200L)
+        val incoming = clip(clipId = "in", position = 1, fadeInMs = 900L)
+        assertEquals(900L, timelineCrossfadeDurationMs(outgoing, incoming))
+        assertEquals(0L, timelineCrossfadeDurationMs(outgoing, incoming.copy(gapBeforeMs = 200L)))
+        assertEquals(0L, timelineCrossfadeDurationMs(outgoing, incoming.copy(trackIndex = 100)))
+        assertEquals(0L, timelineCrossfadeDurationMs(outgoing, incoming.copy(projectId = "other")))
+    }
+
+    @Test
+    fun incomingLayerFadesOverAnOpaqueOutgoingLayer() {
+        val outgoing = clip(clipId = "out", position = 0, fadeOutMs = 1_000L)
+        val incoming = clip(clipId = "in", position = 1, startMs = 3_000L, fadeInMs = 1_000L)
+
+        assertEquals(1f, timelineClipVideoOpacity(outgoing, 3_000L, suppressFadeOutForCrossfade = true), 0f)
+        assertEquals(0f, timelineClipVideoOpacity(incoming, 3_000L), 0f)
+        assertEquals(0.5f, timelineClipVideoOpacity(incoming, 3_500L), 0.0001f)
+        assertEquals(1f, timelineClipVideoOpacity(incoming, 4_000L), 0.0001f)
     }
 }

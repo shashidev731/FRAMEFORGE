@@ -42,6 +42,32 @@ class TimelineTimingTest {
     }
 
     @Test
+    fun matchingAdjacentFadeLengthsOverlapTheNextClip() {
+        val clips = listOf(
+            clip("first", 0, 4_000L).copy(videoFadeOutMs = 1_000L),
+            clip("second", 1, 3_000L).copy(videoFadeInMs = 1_000L)
+        )
+
+        val result = withSequentialTimelineOffsets(clips)
+
+        assertEquals(listOf(0L, 3_000L), result.map { it.timelineStartMs })
+        assertEquals(6_000L, saturatingTimelineEndMs(result.last().timelineStartMs, effectiveClipDurationMs(result.last())))
+    }
+
+    @Test
+    fun crossfadeUsesTheShorterNormalizedFadeAndRespectsExplicitGaps() {
+        val clips = listOf(
+            clip("first", 0, 4_000L).copy(videoFadeOutMs = 1_500L),
+            clip("second", 1, 3_000L).copy(videoFadeInMs = 800L),
+            clip("third", 2, 2_000L, gapBeforeMs = 500L).copy(videoFadeInMs = 800L)
+        )
+
+        val result = withSequentialTimelineOffsets(clips)
+
+        assertEquals(listOf(0L, 3_200L, 6_700L), result.map { it.timelineStartMs })
+    }
+
+    @Test
     fun unknownDurationDoesNotInventTimelineLength() {
         val clips = listOf(
             clip("unknown", position = 0, durationMs = 0L),
