@@ -3,56 +3,54 @@
 - **Application:** FRAMEFORGE (`com.frameforge.app`)
 - **Repository:** https://github.com/shashidev731/FRAMEFORGE
 - **Branch:** `main`
-- **Last completed CI checkpoint:** run [#263](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46229169159), commit `a35b4cb188b551acae10f8c72b3e49c5af509bc0`, success.
-- **Current work in this commit:** same-track cross-dissolve composition. CI for this commit is pending.
+- **Last fully CI-verified code checkpoint:** [run #264](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46230836660), commit `8f2746c87ed57dd40268c6d22c48b9ff8e18702a`, success.
+- **Current work in this commit:** export request/output path allowlisting before worker reads or deletes files. CI is pending.
 - **Completion:** Not 100% complete. Code, CI, artifact and physical-device verification are tracked separately.
 
 ## 1. Latest CI and artifacts
 
 | Run | Commit | Result | Verified steps |
 |---|---|---|---|
-| [#259](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46113353878) | `ff439e84d2a4cd870d77749ca9ea16e84d552aba` | Success | Debug build, lint, unit tests, release build, APK validation, debug/release artifact uploads |
-| [#260](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46228394207) | `d30e68b6992c66a0ecf9cd15690c83f1df2bf4cb` | Failure | Unit-test assertion incorrectly expected copied clip IDs to equal source IDs |
-| [#261](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46228646454) | `b114d1c2d71b29c88c482178babbc63aa873ff7a` | Failure | Unit-test compilation failed after a patch inserted literal newline escape text |
 | [#262](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46228803033) | `a1bcb90fec902c922bde4bf6dd19dfa715a371e4` | Success | Debug build, lint, all unit tests, release build, APK validation, debug/release uploads |
 | [#263](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46229169159) | `a35b4cb188b551acae10f8c72b3e49c5af509bc0` | Success | Debug build, lint, all unit tests, release build, APK validation, debug/release uploads |
+| [#264](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46230836660) | `8f2746c87ed57dd40268c6d22c48b9ff8e18702a` | Success | Debug build, lint, all unit tests, release build, APK validation, debug/release uploads |
 
-Run #262 verified atomic duplication of project timeline clips across primary, audio and overlay tracks, with fresh clip IDs and preserved edit state. Run #263 verified copying source-scoped photo edit snapshots into duplicated projects, including independent operation IDs/sequences and preservation of applied/redo state.
+Run #262 verified atomic duplication of project timeline clips across primary, audio and overlay tracks, with fresh clip IDs and preserved edit state. Run #263 verified copying source-scoped photo edit snapshots into duplicated projects, including independent operation IDs/sequences and preservation of applied/redo state. Run #264 verified per-clip visual sequences, same-track cross-dissolve layout, compositor alpha handling, preview/export composition construction and the associated tests compile and pass in CI.
 
-Run #263 artifacts are listed and unexpired (expiry: 2027-02-27):
-- Debug APK artifact: `15296782824` (ZIP 21,878,134 bytes)
-- Unsigned release APK artifact: `15297426746` (ZIP 14,747,727 bytes)
-- Lint report artifact: `15297022486` (ZIP 36,142 bytes)
+Run #264 artifacts are listed and unexpired (expiry: 2027-02-27):
+- Debug APK artifact: `15297659159` (ZIP 21,888,008 bytes)
+- Unsigned release APK artifact: `15297594642` (ZIP 14,753,149 bytes)
+- Lint report artifact: `15298380455` (ZIP 36,144 bytes)
 
-The release APK is unsigned because no private release keystore is configured. CI APK validation does not replace installation and playback tests on a physical Android device.
+Both APK ZIPs were downloaded and inspected. The debug ZIP contains `app-debug.apk` (22,868,001 bytes); the release ZIP contains `app-release-unsigned.apk` (15,671,624 bytes). Both archives passed `unzip -t` with no compressed-data errors. The release APK is unsigned because no private production keystore is configured. CI validates the APK structure, but physical-device installation and media playback/export testing remain outstanding.
 
 ## 2. Feature status
 
 | Area | Status | Evidence / remaining limitation |
 |---|---|---|
-| Android foundation, Compose UI, navigation, dark theme | CI-VERIFIED | Debug and release builds pass in #259, #262 and #263. |
-| Project management | IMPLEMENTED / PARTIAL | Room-backed create/open/rename/delete. Duplication copies every timeline clip and source-scoped photo history atomically. Device validation remains. |
+| Android foundation, Compose UI, navigation, dark theme | CI-VERIFIED | Debug and release builds pass in #262–#264. |
+| Project management | IMPLEMENTED / PARTIAL | Room-backed create/open/rename/delete. Duplication copies timeline clips and source-scoped photo history atomically. Device validation remains. |
 | Media import and library | IMPLEMENTED / PARTIAL | Document picker, persisted URI access/private-copy handling, metadata and thumbnails. Provider-specific and device testing remains. |
 | Timeline editing | IMPLEMENTED / PARTIAL | Tracks, gaps, trims, split, move/reorder, duplicate/delete, speed-aware timing and snapshot undo/redo have code and unit coverage. |
-| Visual composition | PARTIAL | Independent per-clip visual sequences are introduced in this commit for same-track overlap; cross-dissolve is pending CI and physical-device verification. Arbitrary freeform positioning remains incomplete. |
+| Visual composition | CODE + CI VERIFIED / DEVICE PENDING | Independent per-clip sequences enable same-track overlap. Cross-dissolve is implemented with paired fades and shared preview/export compositor settings. Device validation remains. |
 | Undo/redo | PARTIAL | Timeline snapshots restore clip state; photo history is source-scoped and cloned during project duplication. Other non-timeline editing tools do not yet have complete state-restoring history. |
 | Audio editing | IMPLEMENTED / PARTIAL | Concurrent audio tracks, volume and fades are implemented; device synchronization and export mixing require physical-device tests. |
 | Photo editing | IMPLEMENTED / PARTIAL | Crop, filters, tone adjustments, highlights, shadows and sharpness have pixel-level unit tests. Physical-device validation remains. |
-| Video effects | PARTIAL | Rotation, speed, filters and clip fades exist. This commit adds paired same-track cross-dissolve behavior; CI/device checks pending. |
+| Video effects | PARTIAL | Rotation, speed, filters, per-clip fades and same-track cross-dissolve code exist. Additional transition types and device verification remain. |
 | Text and image overlays | PARTIAL | Text overlays and PIP layers are composed. Richer controls and arbitrary placement remain. |
 | AI Studio | LIMITED / HONESTLY DISABLED | Local luminance/frame-change heuristics only; no generative or speech provider is connected. Do not present heuristics as AI generation. |
-| Export | IMPLEMENTED / PARTIAL | Media3 Transformer, WorkManager, progress, cancellation and error handling have CI coverage. Multi-sequence cross-dissolve export and process-death/device recovery still require validation. |
-| Accessibility, performance and security | PARTIAL | Basic accessibility/performance safeguards exist. Full audits remain. |
+| Export | IMPLEMENTED / PARTIAL | Media3 Transformer, WorkManager, progress, cancellation and error handling have CI coverage. This commit hardens private request/output path validation; process-death and physical export recovery still need device testing. |
+| Accessibility, performance and security | PARTIAL | Basic safeguards exist. Full audits remain. |
 | Release packaging | CI-VERIFIED, UNSIGNED | Debug and unsigned release APKs build and validate. Production keystore and signed-release verification are outstanding. |
 
-## 3. Cross-dissolve implementation in the current commit
+## 3. Export path hardening in the current commit
 
-- Each visual clip is represented as an independent Media3 sequence, while audio remains grouped by audio track.
-- Same-track adjacent clips overlap only when the outgoing clip has a fade-out and the incoming clip has a matching fade-in; explicit gaps disable overlap.
-- The incoming layer fades over the outgoing layer, which remains opaque during the overlap. This is a linear alpha dissolve rather than two independent fades to black.
-- The selected clip exposes an “Apply cross-dissolve” control that sets the paired fade lengths and removes the incoming gap as part of the same undoable timeline edit.
-- Preview and export use the same composition builder and compositor settings.
-- CI and physical-device validation are still required; do not mark this feature verified until both are checked.
+- WorkManager request paths must resolve to a direct `.ffjob` child of the app-private `export-jobs` directory.
+- Export output paths must resolve to a direct `.mp4` child of the app-owned `FRAMEFORGE` Movies directory.
+- Canonical-path checks reject traversal and symlink escapes.
+- The worker validates both paths before reading the request or deleting a partial output.
+- Unit tests cover valid paths, outside paths, nested paths, relative paths, wrong extensions and symbolic-link escapes where supported.
+- CI verification is pending; no physical-device claim is made.
 
 ## 4. Earlier CI backlog
 
@@ -60,15 +58,14 @@ The requested historical backlog is resolved by supersession on current main; ob
 
 ## 5. Remaining work
 
-1. Verify the cross-dissolve code in the next main-branch CI run. Diagnose and repair any Kotlin, lint, unit-test, release-build or APK-validation failure.
-2. Download and inspect the newest successful debug and unsigned release APK artifacts; keep artifact expiry and sizes in this checkpoint.
-3. Physically validate multi-sequence preview and export: playback, seeking, pause/resume, overlay placement, cross-dissolve boundaries, audio sync, cancellation and process-death recovery.
-4. Complete remaining state-restoring undo/redo for non-timeline editing tools.
-5. Validate Room migrations and media-provider behavior on API 26 through current Android versions.
-6. Complete accessibility, large-project performance, storage-pressure and privacy/security audits.
-7. Connect AI only through a real, secure, consent-aware provider or on-device model. Keep unavailable features disabled.
-8. Configure a private production keystore, generate a signed release APK/AAB and verify its signing certificate. Never distribute the debug-signed or unsigned build.
+1. Verify the export path hardening in the next main-branch CI run. Diagnose and repair any Kotlin, lint, unit-test, release-build or APK-validation failure.
+2. Physically validate multi-sequence preview and export: playback, seeking, pause/resume, overlay placement, cross-dissolve boundaries, audio sync, cancellation and process-death recovery.
+3. Complete remaining state-restoring undo/redo for non-timeline editing tools.
+4. Validate Room migrations and media-provider behavior on API 26 through current Android versions.
+5. Complete accessibility, large-project performance, storage-pressure and privacy/security audits.
+6. Connect AI only through a real, secure, consent-aware provider or on-device model. Keep unavailable features disabled.
+7. Configure a private production keystore, generate a signed release APK/AAB and verify its signing certificate. Never distribute the debug-signed or unsigned build.
 
 ## 6. Next action
 
-Inspect the newest main-branch Actions run after this commit. If successful, continue with device-level validation and the next incomplete editor feature. If it fails, inspect the failed job logs, fix the root cause, commit the repair and verify the next run. Maintain exact commit/run evidence; never infer physical-device success from CI.
+Inspect the newest main-branch Actions run after this commit. If successful, continue with the next incomplete reliability or editing feature. If it fails, inspect the failed job logs, fix the root cause, commit the repair and verify the next run. Maintain exact commit/run evidence; never infer physical-device success from CI.

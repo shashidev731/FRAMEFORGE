@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Environment
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ExperimentalApi
@@ -37,7 +38,8 @@ internal class TimelineExportWorker(
     override suspend fun doWork(): Result {
         val requestPath = inputData.getString(KEY_REQUEST_PATH)
             ?: return Result.failure(workDataOf(KEY_ERROR to "Export request path is missing."))
-        val requestFile = File(requestPath)
+        val requestFile = validatedExportRequestFile(applicationContext.filesDir, requestPath)
+            ?: return Result.failure(workDataOf(KEY_ERROR to "The export request path is outside the private export-jobs folder."))
         if (!requestFile.isFile) {
             return Result.failure(workDataOf(KEY_ERROR to "The saved export request is unavailable."))
         }
@@ -51,11 +53,24 @@ internal class TimelineExportWorker(
             return Result.failure(workDataOf(KEY_ERROR to (failure.message ?: "The export request is invalid.")))
         }
 
-        val output = File(request.outputPath)
-        val outputParent = output.parentFile
-        if (outputParent == null || (!outputParent.exists() && !outputParent.mkdirs())) {
+        val outputDirectory = File(
+            applicationContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: applicationContext.filesDir,
+            "FRAMEFORGE"
+        )
+        if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
             requestFile.delete()
             return Result.failure(workDataOf(KEY_ERROR to "The export folder is unavailable."))
+        }
+        // The request is app-private, but still validate its output path before deleting
+        // a previous partial file. A malformed request must never target arbitrary storage.
+        val output = validatedExportOutputFile(outputDirectory, request.outputPath)
+            ?: run {
+                requestFile.delete()
+                return Result.failure(workDataOf(KEY_ERROR to "The export output must be an MP4 directly inside FRAMEFORGE's private export folder."))
+            }
+        if (output.exists() && !output.isFile) {
+            requestFile.delete()
+            return Result.failure(workDataOf(KEY_ERROR to "The export destination is not a regular file."))
         }
         // A WorkManager retry after process death starts from the saved edit snapshot.
         // Never expose a partially written file from an interrupted attempt.
