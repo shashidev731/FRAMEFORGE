@@ -36,6 +36,9 @@ interface EditOperationDao {
     @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' ORDER BY sequence ASC")
     fun observePhotoHistory(projectId: String): Flow<List<EditOperationEntity>>
 
+    @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' ORDER BY sequence ASC")
+    suspend fun photoSnapshotsForProject(projectId: String): List<EditOperationEntity>
+
     @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' AND $PHOTO_SOURCE_MATCH_SQL ORDER BY sequence ASC")
     fun observePhotoHistoryForSource(projectId: String, sourceUriToken: String): Flow<List<EditOperationEntity>>
 

@@ -37,3 +37,40 @@ internal fun duplicateProjectTimelineClips(
     }
     return copied
 }
+
+/**
+ * Copies source-specific photo edit snapshots into a duplicated project.
+ * Payloads are source-URI-scoped and do not embed the owning project ID.
+ */
+internal fun duplicateProjectPhotoHistory(
+    sourceProjectId: String,
+    destinationProjectId: String,
+    sourceHistory: List<EditOperationEntity>,
+    firstSequence: Long,
+    createdAt: Long,
+    newOperationId: () -> String
+): List<EditOperationEntity> {
+    require(sourceProjectId.isNotBlank()) { "A source project is required." }
+    require(destinationProjectId.isNotBlank()) { "A destination project is required." }
+    require(sourceProjectId != destinationProjectId) { "A project cannot be duplicated into itself." }
+    require(firstSequence > 0L) { "The first history sequence must be positive." }
+    require(sourceHistory.all {
+        it.projectId == sourceProjectId && it.operationType == "photo_snapshot"
+    }) { "Only photo snapshots from the source project can be duplicated." }
+
+    val sourceIds = sourceHistory.mapTo(mutableSetOf()) { it.operationId }
+    val copied = sourceHistory.sortedBy { it.sequence }.mapIndexed { index, operation ->
+        operation.copy(
+            operationId = newOperationId(),
+            projectId = destinationProjectId,
+            sequence = Math.addExact(firstSequence, index.toLong()),
+            createdAt = createdAt
+        )
+    }
+    val copiedIds = copied.map { it.operationId }
+    require(copiedIds.all { it.isNotBlank() }) { "A copied history ID cannot be blank." }
+    require(copiedIds.distinct().size == copiedIds.size && copiedIds.none { it in sourceIds }) {
+        "Copied history entries must have independent unique IDs."
+    }
+    return copied
+}

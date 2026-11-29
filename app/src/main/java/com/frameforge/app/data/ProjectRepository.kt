@@ -51,9 +51,23 @@ class ProjectRepository(
                 createdAt = now,
                 newClipId = { UUID.randomUUID().toString() }
             )
+            // Photo snapshots contain their source URI and complete non-destructive
+            // edit parameters, but no project ID, so they can be safely re-keyed.
+            val sourcePhotoHistory = editHistoryDao.photoSnapshotsForProject(project.id)
+            val copiedPhotoHistory = duplicateProjectPhotoHistory(
+                sourceProjectId = project.id,
+                destinationProjectId = duplicateId,
+                sourceHistory = sourcePhotoHistory,
+                firstSequence = editHistoryDao.nextSequence(duplicateId),
+                createdAt = now,
+                newOperationId = { UUID.randomUUID().toString() }
+            )
             dao.upsert(duplicateProject)
             for (clip in copiedClips) {
                 timelineClipDao.insert(clip)
+            }
+            for (operation in copiedPhotoHistory) {
+                editHistoryDao.insert(operation)
             }
         }
     }
