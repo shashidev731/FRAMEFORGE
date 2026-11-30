@@ -60,6 +60,11 @@ fun FrameforgeRoot(repository: ProjectRepository, mediaRepository: MediaReposito
     var importStatus by remember { mutableStateOf<String?>(null) }
     var isImporting by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) {
+            cleanupStaleImportedMediaPartials(context.filesDir)
+        }
+    }
     val preferences = remember(context) { contextPreferences(context) }
     var workspaceMode by remember { mutableStateOf(preferences.getString("workspace_mode", "Simple") ?: "Simple") }
     var showOnboarding by remember { mutableStateOf(!preferences.getBoolean("onboarding_complete", false)) }

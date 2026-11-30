@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
@@ -62,15 +63,61 @@ internal fun sanitizeImportedMediaName(displayName: String): String {
     return safeName.ifBlank { "imported-media" }
 }
 
+/**
+ * Copies into a sibling temporary file and publishes it with a same-directory rename.
+ * A failed or interrupted copy is never exposed as a completed library item.
+ */
 internal fun copyImportedMedia(input: InputStream, destination: File): Long {
+    val directory = destination.absoluteFile.parentFile
+        ?: throw IOException("The media destination has no parent directory.")
+    if (!directory.isDirectory && !directory.mkdirs()) {
+        throw IOException("Could not create the media destination directory.")
+    }
+    if (destination.exists()) {
+        throw IOException("The media destination already exists.")
+    }
+
+    val temporary = File(directory, ".${destination.name}.${UUID.randomUUID()}.partial")
     try {
         val copiedBytes = input.use { source ->
-            destination.outputStream().use { target -> source.copyTo(target) }
+            FileOutputStream(temporary).use { target ->
+                val count = source.copyTo(target)
+                target.fd.sync()
+                count
+            }
         }
         if (copiedBytes <= 0L) throw IOException("The selected media file is empty.")
+        if (destination.exists() || !temporary.renameTo(destination)) {
+            throw IOException("The completed media copy could not be published.")
+        }
         return copiedBytes
     } catch (failure: Exception) {
-        destination.delete()
+        temporary.delete()
         throw failure
+    }
+}
+
+/**
+ * Removes only old, unpublished copy files. The age guard prevents cleanup from
+ * racing an active import; canonical-path equality avoids following symlinks.
+ */
+internal fun cleanupStaleImportedMediaPartials(
+    filesDir: File,
+    nowMs: Long = System.currentTimeMillis(),
+    maxAgeMs: Long = 24L * 60L * 60L * 1_000L
+): Int {
+    require(maxAgeMs >= 0L) { "The partial-file age threshold cannot be negative." }
+    val directory = runCatching { File(filesDir, "imported_media").canonicalFile }.getOrNull()
+        ?: return 0
+    if (!directory.isDirectory) return 0
+    val cutoff = nowMs - maxAgeMs
+    return directory.listFiles().orEmpty().count { candidate ->
+        val canonical = runCatching { candidate.canonicalFile }.getOrNull()
+        candidate.name.endsWith(".partial") &&
+            candidate.isFile &&
+            canonical == candidate.absoluteFile &&
+            canonical.parentFile == directory &&
+            candidate.lastModified() <= cutoff &&
+            candidate.delete()
     }
 }
