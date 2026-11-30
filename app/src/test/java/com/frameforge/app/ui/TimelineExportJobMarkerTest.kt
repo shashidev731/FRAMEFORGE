@@ -27,6 +27,29 @@ class TimelineExportJobMarkerTest {
     }
 
     @Test
+    fun replacingAnExportMarkerPublishesTheNewPairWithoutTemporaryFiles() {
+        val filesDir = temporaryDirectory()
+        try {
+            val jobsDirectory = File(filesDir, "export-jobs").apply { assertTrue(mkdirs()) }
+            val firstRequest = File(jobsDirectory, "first.ffjob").apply { writeText("first") }
+            val secondRequest = File(jobsDirectory, "second.ffjob").apply { writeText("second") }
+            val firstWorkId = UUID.randomUUID()
+            val secondWorkId = UUID.randomUUID()
+
+            TimelineExportJobMarker.persist(filesDir, firstWorkId, firstRequest)
+            TimelineExportJobMarker.persist(filesDir, secondWorkId, secondRequest)
+
+            assertEquals(secondWorkId.toString(), File(jobsDirectory, "active-work-id.txt").readText())
+            assertEquals(secondRequest.canonicalPath, File(jobsDirectory, "active-request-path.txt").readText())
+            assertFalse(firstRequest.exists())
+            assertTrue(secondRequest.exists())
+            assertTrue(jobsDirectory.listFiles().orEmpty().none { it.name.endsWith(".tmp") })
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun staleCancellationCannotDeleteTheNewerExportsRequest() {
         val filesDir = temporaryDirectory()
         try {

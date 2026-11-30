@@ -3,7 +3,11 @@ package com.frameforge.app.ui
 import com.frameforge.app.data.TimelineClipEntity
 import com.frameforge.app.data.TimelineSnapshotCodec
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.UUID
@@ -137,15 +141,27 @@ internal object TimelineExportJobMarker {
     }
 
     private fun writeAtomically(target: File, value: String) {
-        val temporary = File(target.parentFile, "${target.name}.${UUID.randomUUID()}.tmp")
-        temporary.writeText(value, Charsets.UTF_8)
-        if (target.exists() && !target.delete()) {
+        val parent = target.parentFile ?: throw IOException("The export marker has no parent directory.")
+        val temporary = File(parent, "${target.name}.${UUID.randomUUID()}.tmp")
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(value.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                // Same-directory replacement remains safe on filesystems without atomic moves.
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (failure: Exception) {
             temporary.delete()
-            throw IOException("The previous export marker could not be replaced.")
-        }
-        if (!temporary.renameTo(target)) {
-            temporary.delete()
-            throw IOException("The export marker could not be saved.")
+            throw failure
         }
     }
 }
