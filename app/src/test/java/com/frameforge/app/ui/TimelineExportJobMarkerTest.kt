@@ -131,6 +131,74 @@ class TimelineExportJobMarkerTest {
         }
     }
 
+    @Test
+    fun staleCleanupPreservesTheActiveAndFreshRequestsAndRemovesOldOrphans() {
+        val filesDir = temporaryDirectory()
+        try {
+            val jobsDirectory = File(filesDir, "export-jobs").apply { assertTrue(mkdirs()) }
+            val activeRequest = File(jobsDirectory, "active.ffjob").apply { writeText("active") }
+            val orphanRequest = File(jobsDirectory, "orphan.ffjob").apply { writeText("orphan") }
+            val freshRequest = File(jobsDirectory, "fresh.ffjob").apply { writeText("fresh") }
+            val unrelated = File(jobsDirectory, "notes.txt").apply { writeText("keep") }
+            val staleTemporary = File(jobsDirectory, "active-export-marker.txt.abandoned.tmp").apply { writeText("temp") }
+            val outside = File(filesDir, "outside.ffjob").apply { writeText("outside") }
+            val workId = UUID.randomUUID()
+            TimelineExportJobMarker.persist(filesDir, workId, activeRequest)
+
+            val now = System.currentTimeMillis()
+            listOf(activeRequest, orphanRequest, unrelated, staleTemporary, outside)
+                .forEach { it.setLastModified(now - 10_000L) }
+            freshRequest.setLastModified(now - 500L)
+
+            assertEquals(2, TimelineExportJobMarker.cleanupStaleRequests(filesDir, nowMs = now, maxAgeMs = 1_000L))
+            assertTrue(activeRequest.exists())
+            assertFalse(orphanRequest.exists())
+            assertTrue(freshRequest.exists())
+            assertTrue(unrelated.exists())
+            assertFalse(staleTemporary.exists())
+            assertTrue(outside.exists())
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun staleCleanupFailsClosedWhenTheActiveMarkerIsCorrupt() {
+        val filesDir = temporaryDirectory()
+        try {
+            val jobsDirectory = File(filesDir, "export-jobs").apply { assertTrue(mkdirs()) }
+            val oldRequest = File(jobsDirectory, "old.ffjob").apply { writeText("keep until ownership is known") }
+            oldRequest.setLastModified(System.currentTimeMillis() - 10_000L)
+            File(jobsDirectory, "active-export-marker.txt").writeText("corrupt marker")
+
+            assertEquals(0, TimelineExportJobMarker.cleanupStaleRequests(filesDir, maxAgeMs = 1L))
+            assertTrue(oldRequest.exists())
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun staleCleanupDoesNotFollowSymlinkedRequestFiles() {
+        val filesDir = temporaryDirectory()
+        try {
+            val jobsDirectory = File(filesDir, "export-jobs").apply { assertTrue(mkdirs()) }
+            val outside = File(filesDir, "outside.ffjob").apply { writeText("keep") }
+            val link = File(jobsDirectory, "linked.ffjob")
+            val created = runCatching {
+                java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
+            }.isSuccess
+            if (!created) return
+            link.setLastModified(System.currentTimeMillis() - 10_000L)
+
+            assertEquals(0, TimelineExportJobMarker.cleanupStaleRequests(filesDir, maxAgeMs = 1L))
+            assertTrue(outside.exists())
+            assertTrue(link.exists())
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
     private fun temporaryDirectory(): File =
         File(System.getProperty("java.io.tmpdir"), "frameforge-marker-${UUID.randomUUID()}").apply {
             check(mkdirs()) { "Could not create a temporary test directory." }

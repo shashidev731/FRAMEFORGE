@@ -65,6 +65,7 @@ fun FrameforgeRoot(repository: ProjectRepository, mediaRepository: MediaReposito
     LaunchedEffect(context, repository, mediaRepository, timelineRepository, editHistoryRepository) {
         withContext(Dispatchers.IO) {
             cleanupStaleImportedMediaPartials(context.filesDir)
+            TimelineExportJobMarker.cleanupStaleRequests(context.filesDir)
             val referencedUris = runCatching {
                 val savedProjects = repository.projects.first()
                 val libraryUris = mediaRepository.media.first().map { it.uri }

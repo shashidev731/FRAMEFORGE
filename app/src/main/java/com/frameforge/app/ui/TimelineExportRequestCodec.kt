@@ -144,6 +144,50 @@ internal object TimelineExportJobMarker {
         return activeMarkerRemoved && legacyWorkIdRemoved && legacyRequestPathRemoved
     }
 
+    /**
+     * Removes old request snapshots and abandoned marker-write temporaries without touching
+     * the request owned by the current WorkManager export. A corrupt marker makes cleanup fail
+     * closed so an active request is never guessed from directory contents.
+     */
+    fun cleanupStaleRequests(
+        filesDir: File,
+        nowMs: Long = System.currentTimeMillis(),
+        maxAgeMs: Long = 7L * 24L * 60L * 60L * 1_000L
+    ): Int {
+        require(maxAgeMs >= 0L) { "The stale export request age threshold cannot be negative." }
+        val jobsDirectory = runCatching { File(filesDir, DIRECTORY).canonicalFile }.getOrNull()
+            ?: return 0
+        if (!jobsDirectory.isDirectory) return 0
+
+        val activeMarkerFile = File(jobsDirectory, ACTIVE_MARKER_FILE)
+        val legacyWorkIdFile = File(jobsDirectory, LEGACY_WORK_ID_FILE)
+        val legacyRequestPathFile = File(jobsDirectory, LEGACY_REQUEST_PATH_FILE)
+        val markerFilesExist = activeMarkerFile.exists() || legacyWorkIdFile.exists() || legacyRequestPathFile.exists()
+        val activeMarker = readActiveMarker(jobsDirectory)
+        if (activeMarker == null && markerFilesExist) return 0
+
+        val activeRequest = activeMarker?.let { validatedRequestFile(it.requestPath, jobsDirectory) ?: return 0 }
+        val activePath = activeRequest?.path
+        val cutoff = if (maxAgeMs > nowMs) Long.MIN_VALUE else nowMs - maxAgeMs
+
+        return jobsDirectory.listFiles().orEmpty().count { candidate ->
+            val canonical = runCatching { candidate.canonicalFile }.getOrNull()
+            val staleRequest = candidate.extension == "ffjob"
+            val staleMarkerTemporary = candidate.name.endsWith(".tmp") && listOf(
+                ACTIVE_MARKER_FILE,
+                LEGACY_WORK_ID_FILE,
+                LEGACY_REQUEST_PATH_FILE
+            ).any { candidate.name.startsWith("$it.") }
+            candidate.isFile &&
+                (staleRequest || staleMarkerTemporary) &&
+                canonical == candidate.absoluteFile &&
+                canonical.parentFile == jobsDirectory &&
+                canonical.path != activePath &&
+                candidate.lastModified() <= cutoff &&
+                candidate.delete()
+        }
+    }
+
     private fun readActiveMarker(jobsDirectory: File): ActiveMarker? {
         val activeMarkerFile = File(jobsDirectory, ACTIVE_MARKER_FILE)
         val current = runCatching {
