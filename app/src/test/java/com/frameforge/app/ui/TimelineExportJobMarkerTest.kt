@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.UUID
 
 class TimelineExportJobMarkerTest {
@@ -20,6 +22,7 @@ class TimelineExportJobMarkerTest {
 
             assertTrue(TimelineExportJobMarker.cleanupCancelled(filesDir, workId.toString()))
             assertFalse(requestFile.exists())
+            assertFalse(File(jobsDirectory, "active-export-marker.txt").exists())
             assertFalse(File(jobsDirectory, "active-work-id.txt").exists())
             assertFalse(File(jobsDirectory, "active-request-path.txt").exists())
         } finally {
@@ -28,7 +31,7 @@ class TimelineExportJobMarkerTest {
     }
 
     @Test
-    fun replacingAnExportMarkerPublishesTheNewPairWithoutTemporaryFiles() {
+    fun replacingAnExportMarkerPublishesOneConsistentRecordWithoutTemporaryFiles() {
         val filesDir = temporaryDirectory()
         try {
             val jobsDirectory = File(filesDir, "export-jobs").apply { assertTrue(mkdirs()) }
@@ -40,8 +43,17 @@ class TimelineExportJobMarkerTest {
             TimelineExportJobMarker.persist(filesDir, firstWorkId, firstRequest)
             TimelineExportJobMarker.persist(filesDir, secondWorkId, secondRequest)
 
-            assertEquals(secondWorkId.toString(), File(jobsDirectory, "active-work-id.txt").readText())
-            assertEquals(secondRequest.canonicalPath, File(jobsDirectory, "active-request-path.txt").readText())
+            val marker = File(jobsDirectory, "active-export-marker.txt")
+            val fields = marker.readText().split("|")
+            assertEquals(3, fields.size)
+            assertEquals("FFJOB1", fields[0])
+            assertEquals(secondWorkId.toString(), fields[1])
+            assertEquals(
+                secondRequest.canonicalPath,
+                String(Base64.getDecoder().decode(fields[2]), StandardCharsets.UTF_8)
+            )
+            assertFalse(File(jobsDirectory, "active-work-id.txt").exists())
+            assertFalse(File(jobsDirectory, "active-request-path.txt").exists())
             assertFalse(firstRequest.exists())
             assertTrue(secondRequest.exists())
             assertTrue(jobsDirectory.listFiles().orEmpty().none { it.name.endsWith(".tmp") })
@@ -74,20 +86,46 @@ class TimelineExportJobMarkerTest {
     }
 
     @Test
+    fun migratesTheLegacyTwoFileMarkerBeforeReplacingItsRequest() {
+        val filesDir = temporaryDirectory()
+        try {
+            val jobsDirectory = File(filesDir, "export-jobs").apply { assertTrue(mkdirs()) }
+            val oldRequest = File(jobsDirectory, "old.ffjob").apply { writeText("old") }
+            val newRequest = File(jobsDirectory, "new.ffjob").apply { writeText("new") }
+            val oldWorkId = UUID.randomUUID()
+            val newWorkId = UUID.randomUUID()
+            File(jobsDirectory, "active-work-id.txt").writeText(oldWorkId.toString())
+            File(jobsDirectory, "active-request-path.txt").writeText(oldRequest.canonicalPath)
+
+            TimelineExportJobMarker.persist(filesDir, newWorkId, newRequest)
+
+            assertFalse(oldRequest.exists())
+            assertTrue(newRequest.exists())
+            assertTrue(File(jobsDirectory, "active-export-marker.txt").isFile)
+            assertFalse(File(jobsDirectory, "active-work-id.txt").exists())
+            assertFalse(File(jobsDirectory, "active-request-path.txt").exists())
+            assertTrue(TimelineExportJobMarker.cleanupCancelled(filesDir, newWorkId.toString()))
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun refusesToDeleteARequestOutsideThePrivateExportDirectory() {
         val filesDir = temporaryDirectory()
         try {
             val jobsDirectory = File(filesDir, "export-jobs").apply { assertTrue(mkdirs()) }
             val requestFile = File(jobsDirectory, "request.ffjob").apply { writeText("request") }
+            val outsideFile = File(filesDir, "do-not-delete.ffjob").apply { writeText("keep") }
             val workId = UUID.randomUUID()
             TimelineExportJobMarker.persist(filesDir, workId, requestFile)
 
-            val marker = File(jobsDirectory, "active-request-path.txt")
-            marker.writeText(File(filesDir, "do-not-delete.ffjob").absolutePath)
-            val outsideFile = File(filesDir, "do-not-delete.ffjob").apply { writeText("keep") }
+            val encodedPath = Base64.getEncoder().encodeToString(outsideFile.canonicalPath.toByteArray(StandardCharsets.UTF_8))
+            File(jobsDirectory, "active-export-marker.txt").writeText("FFJOB1|${workId}|$encodedPath")
 
             assertFalse(TimelineExportJobMarker.cleanupCancelled(filesDir, workId.toString()))
             assertTrue(outsideFile.exists())
+            assertTrue(requestFile.exists())
         } finally {
             filesDir.deleteRecursively()
         }

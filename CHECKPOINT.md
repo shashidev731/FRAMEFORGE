@@ -2,39 +2,42 @@
 
 - **Repository:** https://github.com/shashidev731/FRAMEFORGE
 - **Branch:** `main`
-- **Latest successful CI:** [#268](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46356570694), commit `6eca1c84e52aa127faa6c84e48871d7d389b4c37`, message `fix: publish imported media atomically`.
-- **Current code work:** export-job marker replacement is being hardened with fsynced temporary files and atomic same-directory replacement; the next CI run must verify it.
-- **Completion:** Not 100% complete. Physical-device validation and production signing remain outstanding.
+- **Current HEAD:** `3f9960d947f9cb017d593cd9901c375849ff2dc6` — `fix: import marker test assertion helper`.
+- **Latest successful CI:** [#270](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46582491816), commit `3f9960d`. Debug APK build, lint, unit tests, release APK build, APK validation, and both APK artifact uploads passed.
+- **Previous failure repaired:** #269 failed compiling `TimelineExportJobMarkerTest.kt` because the new test omitted the JUnit `assertEquals` import. The import was added in #270 and the full pipeline passed.
+- **Current code work:** replace the two-file WorkManager export marker with one versioned, atomically replaced manifest, retaining a migration reader for the previous marker format. This commit's CI must verify the change.
+- **Completion:** Not 100% complete. Physical-device validation, full undo/redo coverage, production signing, and accessibility/security/performance audits remain outstanding.
 
 ## 1. Latest CI and artifacts
 
 | Run | Commit | Result | Verified steps |
 |---|---|---|---|
-| [#267](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46233424181) | `16a1a612` | Success | Debug APK, lint, unit tests, release APK, APK validation, debug/release uploads |
-| [#268](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46356570694) | `6eca1c84` | Success | Debug APK, lint, unit tests, release APK, APK validation, debug/release uploads |
+| [#268](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46356570694) | `6eca1c84` | Success | Debug APK, lint, unit tests, release APK, validation, debug/release uploads |
+| [#269](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46357056668) | `6ff459c6` | Failure | Debug build and lint passed; unit-test Kotlin compilation failed because `assertEquals` was not imported. Release and APK uploads were skipped; only lint report artifact `15347789797` was produced. |
+| [#270](https://github.com/shashidev731/FRAMEFORGE/actions/runs/46582491816) | `3f9960d9` | Success | Debug APK, lint, unit tests, release APK, APK validation, debug/release uploads |
 
-Run #268 verifies the atomic media import implementation and its tests:
-- Debug artifact `15348796072`, ZIP 21,890,414 bytes; contains `app-debug.apk` (22,884,385 bytes).
-- Unsigned release artifact `15348786270`, ZIP 14,756,511 bytes; contains `app-release-unsigned.apk` (15,671,624 bytes).
-- Lint report artifact `15348343967`, ZIP 36,116 bytes.
-- All three artifacts are unexpired and expire 2027-02-28 04:58:37 UTC.
-- Debug and release ZIPs were downloaded; both passed ZIP integrity checks and contain the expected APK filename.
+Run #270 artifacts are present and unexpired:
+- Debug artifact `15455278962`, ZIP 21,890,570 bytes.
+- Unsigned release artifact `15456105612`, ZIP 14,756,869 bytes.
+- Lint report artifact `15455880593`, ZIP 36,116 bytes.
 
-The release APK is still unsigned. CI's optional release-signing variables are not configured; do not distribute the unsigned artifact as a production release.
+Run #268 artifacts were previously downloaded and ZIP-verified. The release remains unsigned because production signing secrets are not configured. Do not distribute unsigned output as a production release.
 
-## 2. Implemented in the latest code commit
+## 2. Implemented and verified
 
-- Imported media copies are written to a uniquely named sibling `.partial` file, flushed to disk, and published only after a complete non-empty copy succeeds.
-- Failed copies remove their temporary file and never expose a partial destination.
-- Existing destination files are not overwritten by an import.
-- Startup cleanup removes only stale partial files older than 24 hours from the app-private import directory; fresh partials and symlink targets are preserved.
-- Added tests for complete publication, read failures, destination preservation, stale cleanup, and symlink safety.
+- Atomic local media import: temporary sibling files, fsync, complete-copy publication, destination protection, stale partial cleanup, and path/symlink tests; verified by #268.
+- Cross-dissolve adjacency and persisted-overlap guards; verified by #267.
+- Timeline multi-input preview graph configuration; verified in the successful descendant run #259.
+- Source-specific photo snapshot undo/redo and project-duplication preservation; verified by earlier successful CI.
+- Export path validation and retry-request persistence; existing code and tests are CI-covered, with process-death behavior still requiring device testing.
 
-## 3. Current work in this commit
+## 3. Current code work in this commit
 
-- Export-job marker files now write through a temporary file, sync file contents, then use same-directory atomic replacement where supported, with a replacement fallback for filesystems that do not support atomic moves.
-- Added coverage that replacing an export marker updates the active work/request pair and leaves no temporary marker files.
-- This work is committed to `main`; its CI result is not yet known.
+- WorkManager export ownership is represented by one versioned record containing both work ID and request path.
+- The manifest is written through a synced temporary file and same-directory atomic replacement, preventing a process death from leaving a mixed pair of independently updated marker files.
+- The reader accepts the legacy two-file marker format so an app updated during an export can still clean up the active request.
+- Added tests for single-record consistency, stale cancellation, legacy migration, and rejection of paths outside the private export directory.
+- This change is committed to `main`; CI is pending.
 
 ## 4. Feature status
 
@@ -42,27 +45,28 @@ The release APK is still unsigned. CI's optional release-signing variables are n
 |---|---|---|
 | Android foundation / Compose / navigation | CI-verified | Physical-device and accessibility validation |
 | Project management / duplication | Implemented with CI tests | Device and migration validation |
-| Media import / library | Import fallback and atomic local-copy path CI-verified | Provider-specific device tests; orphaned-import cleanup audit |
+| Media import / library | Atomic local-copy path CI-verified | Provider-specific device tests; orphaned-import cleanup audit |
 | Timeline trims, splits, gaps, move/reorder, duplicate/delete | Implemented / partial | Richer drag-based interaction and device tests |
 | Timeline snapshot undo/redo | Implemented / partial | Verify all non-timeline editor flows restore exact state |
 | Photo adjustments and source-isolated history | Implemented with CI tests | Physical-device validation |
 | Visual multitrack composition | Code + CI verified | Preview/export playback and seeking on device |
-| Same-track cross-dissolve | Code + CI verified | Verify visual result and audio sync on device |
+| Same-track cross-dissolve | Code + CI verified | Visual boundary and audio-sync device validation |
 | Audio tracks, gain and fades | Implemented / partial | Physical audio-mix validation |
-| Export progress/cancel/retry | Implemented / partial | Process-death recovery and device interruption tests |
+| Export progress/cancel/retry | Implemented / partial | Process-death recovery and interruption tests on device |
 | AI Studio | Heuristics only; no generative provider connected | Integrate only a real secure provider or on-device model |
 | Accessibility / performance / security | Partial | Full audits and large-project stress tests |
 | Release packaging | Debug + unsigned release CI verified | Configure private signing keystore and verify signed APK/AAB |
 
 ## 5. Historical CI backlog
 
-The requested older backlog is resolved by supersession on current `main`; do not rerun obsolete commits. Runs #174, #177 and #178 were successful rather than cancelled. Cancelled #175, #179, #181, #183, #188, #190, #191, #194, #196, #197, #202 and #204 are covered by later successful descendants. Failed #182, #184 and #205 are superseded by later successful fixes. More recent failures #260, #261 and #265 were also superseded by successful runs #262, #263 and #266.
+The requested older backlog is resolved by supersession on current `main`; do not rerun obsolete commits. Runs #174, #177 and #178 were successful rather than cancelled. Cancelled #175, #179, #181, #183, #188, #190, #191, #194, #196, #197, #202 and #204 are covered by later successful descendants. Failed #182, #184 and #205 are superseded by later successful fixes. More recent failures #260, #261 and #265 were superseded by #262, #263 and #266.
 
 ## 6. Next actions
 
-1. Verify atomic export-marker replacement in the next main-branch CI run; diagnose and fix any failure from logs.
-2. Validate WorkManager process-death recovery and explicit cancellation on a physical Android device.
-3. Verify multitrack preview, cross-dissolve boundaries, seeking and audio synchronization on device.
-4. Finish state-restoring undo/redo coverage for non-timeline editing tools.
-5. Complete accessibility, performance, storage and privacy/security audits.
-6. Configure production signing and verify a signed release APK/AAB.
+1. Verify the single-record export marker and legacy migration in the next main-branch CI run; diagnose and fix any failure from logs.
+2. Add safe stale-request cleanup for orphaned export job files, preserving the active marker's request.
+3. Validate WorkManager process-death recovery and explicit cancellation on a physical Android device.
+4. Verify multitrack preview, cross-dissolve boundaries, seeking, and audio synchronization on device.
+5. Finish state-restoring undo/redo for non-timeline editing tools.
+6. Complete accessibility, performance, storage, and privacy/security audits.
+7. Configure production signing and verify a signed release APK/AAB.

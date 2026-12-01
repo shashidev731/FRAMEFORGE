@@ -88,29 +88,39 @@ internal object TimelineExportRequestCodec {
  */
 internal object TimelineExportJobMarker {
     private const val DIRECTORY = "export-jobs"
-    private const val WORK_ID_FILE = "active-work-id.txt"
-    private const val REQUEST_PATH_FILE = "active-request-path.txt"
+    private const val ACTIVE_MARKER_FILE = "active-export-marker.txt"
+    private const val LEGACY_WORK_ID_FILE = "active-work-id.txt"
+    private const val LEGACY_REQUEST_PATH_FILE = "active-request-path.txt"
+    private const val MARKER_VERSION = "FFJOB1"
+
+    private data class ActiveMarker(val workId: String, val requestPath: String)
 
     fun persist(filesDir: File, workId: UUID, requestFile: File) {
         val jobsDirectory = File(filesDir, DIRECTORY).canonicalFile
-        require(requestFile.canonicalFile.parentFile == jobsDirectory) {
-            "Export requests must stay inside the private export-jobs directory."
-        }
-        require(requestFile.extension == "ffjob" && requestFile.isFile) {
-            "A complete export request file is required."
-        }
         if (!jobsDirectory.exists() && !jobsDirectory.mkdirs()) {
             throw IOException("The export job directory could not be created.")
         }
-
-        val workIdFile = File(jobsDirectory, WORK_ID_FILE)
-        val previousWorkId = runCatching { workIdFile.readText(Charsets.UTF_8).trim() }.getOrNull()
-        if (!previousWorkId.isNullOrBlank() && previousWorkId != workId.toString()) {
-            cleanupCancelled(filesDir, previousWorkId)
+        val canonicalRequest = validatedRequestFile(requestFile.canonicalPath, jobsDirectory)
+            ?: throw IOException("Export requests must stay inside the private export-jobs directory.")
+        require(requestFile.extension == "ffjob" && canonicalRequest.isFile) {
+            "A complete export request file is required."
         }
 
-        writeAtomically(File(jobsDirectory, REQUEST_PATH_FILE), requestFile.canonicalPath)
-        writeAtomically(workIdFile, workId.toString())
+        val previous = readActiveMarker(jobsDirectory)
+        val next = ActiveMarker(workId.toString(), canonicalRequest.path)
+
+        // One atomic record keeps the WorkManager ID and its retry request path in sync.
+        // A process death can leave either the old complete marker or the new complete marker,
+        // never a mixed pair assembled from two independently replaced files.
+        writeAtomically(File(jobsDirectory, ACTIVE_MARKER_FILE), encodeMarker(next))
+
+        // Publish the new owner before cleaning the previous request. If cleanup is interrupted,
+        // the current export remains recoverable and only an orphaned old request can remain.
+        if (previous != null && previous.requestPath != next.requestPath) {
+            deleteRequestIfOwned(previous.requestPath, jobsDirectory)
+        }
+        File(jobsDirectory, LEGACY_WORK_ID_FILE).delete()
+        File(jobsDirectory, LEGACY_REQUEST_PATH_FILE).delete()
     }
 
     /**
@@ -119,25 +129,64 @@ internal object TimelineExportJobMarker {
      */
     fun cleanupCancelled(filesDir: File, expectedWorkId: String): Boolean {
         val jobsDirectory = File(filesDir, DIRECTORY).canonicalFile
-        val workIdFile = File(jobsDirectory, WORK_ID_FILE)
-        val activeWorkId = runCatching { workIdFile.readText(Charsets.UTF_8).trim() }.getOrNull()
-        if (activeWorkId != expectedWorkId) return false
+        val marker = readActiveMarker(jobsDirectory) ?: return false
+        if (marker.workId != expectedWorkId) return false
 
-        val requestPathFile = File(jobsDirectory, REQUEST_PATH_FILE)
-        val requestPath = if (requestPathFile.exists()) {
-            runCatching { requestPathFile.readText(Charsets.UTF_8).trim() }.getOrNull() ?: return false
-        } else {
-            null
-        }
-        if (!requestPath.isNullOrBlank()) {
-            val requestFile = runCatching { File(requestPath).canonicalFile }.getOrNull() ?: return false
-            if (requestFile.parentFile != jobsDirectory || requestFile.extension != "ffjob") return false
-            if (requestFile.exists() && !requestFile.delete()) return false
-        }
+        val requestFile = validatedRequestFile(marker.requestPath, jobsDirectory) ?: return false
+        if (requestFile.exists() && !requestFile.delete()) return false
 
-        val requestMarkerRemoved = !requestPathFile.exists() || requestPathFile.delete()
-        val workMarkerRemoved = !workIdFile.exists() || workIdFile.delete()
-        return requestMarkerRemoved && workMarkerRemoved
+        val activeMarkerFile = File(jobsDirectory, ACTIVE_MARKER_FILE)
+        val activeMarkerRemoved = !activeMarkerFile.exists() || activeMarkerFile.delete()
+        val legacyWorkIdFile = File(jobsDirectory, LEGACY_WORK_ID_FILE)
+        val legacyRequestPathFile = File(jobsDirectory, LEGACY_REQUEST_PATH_FILE)
+        val legacyWorkIdRemoved = !legacyWorkIdFile.exists() || legacyWorkIdFile.delete()
+        val legacyRequestPathRemoved = !legacyRequestPathFile.exists() || legacyRequestPathFile.delete()
+        return activeMarkerRemoved && legacyWorkIdRemoved && legacyRequestPathRemoved
+    }
+
+    private fun readActiveMarker(jobsDirectory: File): ActiveMarker? {
+        val activeMarkerFile = File(jobsDirectory, ACTIVE_MARKER_FILE)
+        val current = runCatching {
+            if (activeMarkerFile.isFile) decodeMarker(activeMarkerFile.readText(Charsets.UTF_8)) else null
+        }.getOrNull()
+        if (current != null) return current
+
+        // Read the previous two-file format so an app update during an export can still cancel it.
+        val legacyWorkId = runCatching {
+            File(jobsDirectory, LEGACY_WORK_ID_FILE).readText(Charsets.UTF_8).trim()
+        }.getOrNull().orEmpty()
+        val legacyRequestPath = runCatching {
+            File(jobsDirectory, LEGACY_REQUEST_PATH_FILE).readText(Charsets.UTF_8).trim()
+        }.getOrNull().orEmpty()
+        if (legacyWorkId.isBlank() || legacyRequestPath.isBlank()) return null
+        val normalizedWorkId = runCatching { UUID.fromString(legacyWorkId).toString() }.getOrNull() ?: return null
+        return ActiveMarker(normalizedWorkId, legacyRequestPath)
+    }
+
+    private fun encodeMarker(marker: ActiveMarker): String = listOf(
+        MARKER_VERSION,
+        marker.workId,
+        Base64.getEncoder().encodeToString(marker.requestPath.toByteArray(StandardCharsets.UTF_8))
+    ).joinToString("|")
+
+    private fun decodeMarker(payload: String): ActiveMarker {
+        val fields = payload.split("|")
+        require(fields.size == 3 && fields[0] == MARKER_VERSION) { "Unsupported export marker format." }
+        val workId = UUID.fromString(fields[1]).toString()
+        val requestPath = String(Base64.getDecoder().decode(fields[2]), StandardCharsets.UTF_8)
+        require(requestPath.isNotBlank()) { "The export marker has no request path." }
+        return ActiveMarker(workId, requestPath)
+    }
+
+    private fun validatedRequestFile(path: String, jobsDirectory: File): File? = runCatching {
+        File(path).canonicalFile.takeIf { candidate ->
+            candidate.parentFile == jobsDirectory && candidate.extension == "ffjob"
+        }
+    }.getOrNull()
+
+    private fun deleteRequestIfOwned(path: String, jobsDirectory: File): Boolean {
+        val requestFile = validatedRequestFile(path, jobsDirectory) ?: return false
+        return !requestFile.exists() || requestFile.delete()
     }
 
     private fun writeAtomically(target: File, value: String) {
