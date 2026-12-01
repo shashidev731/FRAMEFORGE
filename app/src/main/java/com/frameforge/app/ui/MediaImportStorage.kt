@@ -121,3 +121,51 @@ internal fun cleanupStaleImportedMediaPartials(
             candidate.delete()
     }
 }
+
+
+/**
+ * Removes completed app-managed imports left behind if the process died after the file copy
+ * was published but before the library row or its first timeline/photo-history reference was saved.
+ *
+ * Only UUID-prefixed files directly inside imported_media are eligible. A 24-hour grace period
+ * protects active imports, and every persisted local URI is checked before deletion.
+ */
+internal fun cleanupOrphanedImportedMedia(
+    filesDir: File,
+    referencedMediaUris: Set<String>,
+    nowMs: Long = System.currentTimeMillis(),
+    maxAgeMs: Long = 24L * 60L * 60L * 1_000L
+): Int {
+    require(maxAgeMs >= 0L) { "The orphaned-import age threshold cannot be negative." }
+    val directory = runCatching { File(filesDir, "imported_media").canonicalFile }.getOrNull()
+        ?: return 0
+    if (!directory.isDirectory) return 0
+
+    val referencedPaths = referencedMediaUris.mapNotNull { value ->
+        runCatching {
+            val uri = java.net.URI(value)
+            if (uri.scheme.equals("file", ignoreCase = true)) {
+                uri.path?.let { File(it).canonicalPath }
+            } else {
+                null
+            }
+        }.getOrNull()
+    }.toSet()
+    val cutoff = if (maxAgeMs > nowMs) Long.MIN_VALUE else nowMs - maxAgeMs
+
+    return directory.listFiles().orEmpty().count { candidate ->
+        val canonical = runCatching { candidate.canonicalFile }.getOrNull()
+        val managedName = runCatching {
+            UUID.fromString(candidate.name.substringBefore('_'))
+            true
+        }.getOrDefault(false)
+        candidate.isFile &&
+            !candidate.name.endsWith(".partial") &&
+            managedName &&
+            canonical == candidate.absoluteFile &&
+            canonical.parentFile == directory &&
+            canonical.path !in referencedPaths &&
+            candidate.lastModified() <= cutoff &&
+            candidate.delete()
+    }
+}

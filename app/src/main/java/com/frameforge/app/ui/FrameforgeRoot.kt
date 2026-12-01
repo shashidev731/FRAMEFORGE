@@ -26,6 +26,7 @@ import com.frameforge.app.data.ProjectRepository
 import com.frameforge.app.data.MediaEntity
 import com.frameforge.app.data.MediaRepository
 import com.frameforge.app.data.EditHistoryRepository
+import com.frameforge.app.data.PhotoEditSnapshotCodec
 import com.frameforge.app.data.TimelineRepository
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
@@ -39,6 +40,7 @@ import com.frameforge.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Default.Home), Projects("Projects", Icons.Default.FolderOpen),
@@ -60,9 +62,25 @@ fun FrameforgeRoot(repository: ProjectRepository, mediaRepository: MediaReposito
     var importStatus by remember { mutableStateOf<String?>(null) }
     var isImporting by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    LaunchedEffect(context) {
+    LaunchedEffect(context, repository, mediaRepository, timelineRepository, editHistoryRepository) {
         withContext(Dispatchers.IO) {
             cleanupStaleImportedMediaPartials(context.filesDir)
+            val referencedUris = runCatching {
+                val savedProjects = repository.projects.first()
+                val libraryUris = mediaRepository.media.first().map { it.uri }
+                val timelineUris = savedProjects.flatMap { project ->
+                    timelineRepository.clips(project.id).first().map { it.mediaUri }
+                }
+                val photoHistoryUris = savedProjects.flatMap { project ->
+                    editHistoryRepository.photoHistory(project.id).first().mapNotNull { operation ->
+                        runCatching { PhotoEditSnapshotCodec.decode(operation.payload).sourceUri }.getOrNull()
+                    }
+                }
+                (libraryUris + timelineUris + photoHistoryUris).toSet()
+            }.getOrNull()
+            if (referencedUris != null) {
+                cleanupOrphanedImportedMedia(context.filesDir, referencedUris)
+            }
         }
     }
     val preferences = remember(context) { contextPreferences(context) }

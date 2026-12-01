@@ -117,6 +117,66 @@ class MediaImportStorageTest {
         }
     }
 
+    @Test
+    fun removesOnlyOldUnreferencedManagedImportsAndPreservesSavedReferences() {
+        val filesDir = temporaryDirectory()
+        val importDirectory = File(filesDir, "imported_media").apply { assertTrue(mkdirs()) }
+        val orphan = File(importDirectory, "${UUID.randomUUID()}_orphan.mp4").apply { writeText("orphan") }
+        val libraryReference = File(importDirectory, "${UUID.randomUUID()}_library.mp4").apply { writeText("library") }
+        val timelineReference = File(importDirectory, "${UUID.randomUUID()}_timeline.mp4").apply { writeText("timeline") }
+        val photoHistoryReference = File(importDirectory, "${UUID.randomUUID()}_photo.mp4").apply { writeText("photo") }
+        val fresh = File(importDirectory, "${UUID.randomUUID()}_fresh.mp4").apply { writeText("fresh") }
+        val unrelated = File(importDirectory, "notes.txt").apply { writeText("keep") }
+        val outside = File(filesDir, "${UUID.randomUUID()}_outside.mp4").apply { writeText("outside") }
+        val now = System.currentTimeMillis()
+        listOf(orphan, libraryReference, timelineReference, photoHistoryReference, unrelated, outside)
+            .forEach { it.setLastModified(now - 10_000L) }
+        fresh.setLastModified(now - 500L)
+
+        try {
+            val referencedUris = setOf(
+                libraryReference.toURI().toString(),
+                timelineReference.toURI().toString(),
+                photoHistoryReference.toURI().toString()
+            )
+            assertEquals(
+                1,
+                cleanupOrphanedImportedMedia(filesDir, referencedUris, nowMs = now, maxAgeMs = 1_000L)
+            )
+            assertFalse(orphan.exists())
+            assertTrue(libraryReference.exists())
+            assertTrue(timelineReference.exists())
+            assertTrue(photoHistoryReference.exists())
+            assertTrue(fresh.exists())
+            assertTrue(unrelated.exists())
+            assertTrue(outside.exists())
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun orphanCleanupDoesNotFollowSymlinkedImportedCopies() {
+        val filesDir = temporaryDirectory()
+        val importDirectory = File(filesDir, "imported_media").apply { assertTrue(mkdirs()) }
+        val outside = File(filesDir, "${UUID.randomUUID()}_outside.mp4").apply { writeText("keep") }
+        val link = File(importDirectory, "${UUID.randomUUID()}_linked.mp4")
+        val now = System.currentTimeMillis()
+        try {
+            val created = runCatching {
+                java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
+            }.isSuccess
+            if (!created) return
+            link.setLastModified(now - 10_000L)
+
+            assertEquals(0, cleanupOrphanedImportedMedia(filesDir, emptySet(), nowMs = now, maxAgeMs = 1L))
+            assertTrue(outside.exists())
+            assertTrue(link.exists())
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
     private fun temporaryDirectory(): File =
         File(System.getProperty("java.io.tmpdir"), "frameforge-import-${UUID.randomUUID()}").apply {
             check(mkdirs()) { "Could not create a temporary import directory." }
