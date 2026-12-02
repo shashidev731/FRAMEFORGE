@@ -170,6 +170,7 @@ fun FrameforgeRoot(repository: ProjectRepository, mediaRepository: MediaReposito
             val project = projects.firstOrNull { it.id == selectedProject?.id } ?: selectedProject!!
             ProjectWorkspaceScreen(
                 project = project,
+                projectRepository = repository,
                 modifier = Modifier.padding(inset),
                 editHistoryRepository = editHistoryRepository,
                 media = media,
@@ -437,6 +438,7 @@ private fun QuickTile(label: String, icon: ImageVector, modifier: Modifier, open
 @Composable
 private fun ProjectWorkspaceScreen(
     project: ProjectEntity,
+    projectRepository: ProjectRepository,
     modifier: Modifier,
     editHistoryRepository: EditHistoryRepository,
     media: List<MediaEntity>,
@@ -450,6 +452,10 @@ private fun ProjectWorkspaceScreen(
     var fpsMenu by remember { mutableStateOf(false) }
     var showCustomRatioDialog by remember { mutableStateOf(false) }
     var customRatioValue by remember { mutableStateOf("3:2") }
+    val projectHistory by projectRepository.projectHistory(project.id).collectAsStateWithLifecycle(initialValue = emptyList())
+    val historyScope = rememberCoroutineScope()
+    val canUndoSettings = projectHistory.any { it.isApplied }
+    val canRedoSettings = projectHistory.any { !it.isApplied }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Surface(shape = RoundedCornerShape(22.dp), color = Ink) {
             Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -458,6 +464,18 @@ private fun ProjectWorkspaceScreen(
                 Text("${project.type} project • ${project.resolution} @ ${project.frameRate}fps • Updated ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(project.updatedAt))}",
                     color = SurfaceWhite.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { historyScope.launch { projectRepository.undoSettings(project.id) } },
+                enabled = canUndoSettings,
+                modifier = Modifier.weight(1f)
+            ) { Icon(Icons.Default.Undo, null); Spacer(Modifier.width(6.dp)); Text("Undo settings") }
+            OutlinedButton(
+                onClick = { historyScope.launch { projectRepository.redoSettings(project.id) } },
+                enabled = canRedoSettings,
+                modifier = Modifier.weight(1f)
+            ) { Icon(Icons.Default.Redo, null); Spacer(Modifier.width(6.dp)); Text("Redo settings") }
         }
         Text("Canvas & Render Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Surface(shape = RoundedCornerShape(18.dp), color = SurfaceWhite, border = BorderStroke(1.dp, Line)) {

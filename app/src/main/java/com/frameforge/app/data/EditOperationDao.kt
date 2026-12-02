@@ -8,7 +8,7 @@ import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 internal const val GENERAL_REDO_BRANCH_DELETE_SQL =
-    "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot') AND isApplied = 0"
+    "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot', 'project_snapshot') AND isApplied = 0"
 
 internal const val PHOTO_REDO_BRANCH_DELETE_SQL =
     "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' AND isApplied = 0"
@@ -28,9 +28,12 @@ internal const val PHOTO_SOURCE_HISTORY_DELETE_SQL =
 internal const val TIMELINE_REDO_BRANCH_DELETE_SQL =
     "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'timeline_snapshot' AND isApplied = 0"
 
+internal const val PROJECT_REDO_BRANCH_DELETE_SQL =
+    "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'project_snapshot' AND isApplied = 0"
+
 @Dao
 interface EditOperationDao {
-    @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot') ORDER BY sequence ASC")
+    @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot', 'project_snapshot') ORDER BY sequence ASC")
     fun observeOperations(projectId: String): Flow<List<EditOperationEntity>>
 
     @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' ORDER BY sequence ASC")
@@ -69,6 +72,18 @@ interface EditOperationDao {
     @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'timeline_snapshot' ORDER BY sequence ASC")
     fun observeTimelineHistory(projectId: String): Flow<List<EditOperationEntity>>
 
+    @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'project_snapshot' ORDER BY sequence ASC")
+    fun observeProjectHistory(projectId: String): Flow<List<EditOperationEntity>>
+
+    @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'project_snapshot' AND isApplied = 1 ORDER BY sequence DESC LIMIT 1")
+    suspend fun latestAppliedProjectSnapshot(projectId: String): EditOperationEntity?
+
+    @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'project_snapshot' AND isApplied = 0 ORDER BY sequence ASC LIMIT 1")
+    suspend fun nextProjectSnapshotRedo(projectId: String): EditOperationEntity?
+
+    @Query(PROJECT_REDO_BRANCH_DELETE_SQL)
+    suspend fun discardProjectRedoBranch(projectId: String)
+
     @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'timeline_snapshot' AND isApplied = 1 ORDER BY sequence DESC LIMIT 1")
     suspend fun latestAppliedTimeline(projectId: String): EditOperationEntity?
 
@@ -99,11 +114,31 @@ interface EditOperationDao {
         return operation
     }
 
+    @Transaction
+    suspend fun undoProjectSnapshot(projectId: String): EditOperationEntity? {
+        val operation = latestAppliedProjectSnapshot(projectId) ?: return null
+        setApplied(operation.operationId, false)
+        return operation
+    }
+
+    @Transaction
+    suspend fun redoProjectSnapshot(projectId: String): EditOperationEntity? {
+        val operation = nextProjectSnapshotRedo(projectId) ?: return null
+        setApplied(operation.operationId, true)
+        return operation
+    }
+
 
     suspend fun appendTimelineSnapshot(projectId: String, payload: String, operationId: String, createdAt: Long) {
         discardTimelineRedo(projectId)
         val sequence = nextSequence(projectId)
         insert(EditOperationEntity(operationId, projectId, sequence, "timeline_snapshot", payload, createdAt))
+    }
+
+    @Transaction
+    suspend fun appendProjectSnapshot(projectId: String, payload: String, operationId: String, createdAt: Long) {
+        discardProjectRedoBranch(projectId)
+        insert(EditOperationEntity(operationId, projectId, nextSequence(projectId), "project_snapshot", payload, createdAt))
     }
 
     @Transaction
@@ -160,16 +195,16 @@ interface EditOperationDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(operation: EditOperationEntity)
 
-    @Query("UPDATE edit_operations SET isApplied = 0 WHERE operationId = (SELECT operationId FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot') AND isApplied = 1 ORDER BY sequence DESC LIMIT 1)")
+    @Query("UPDATE edit_operations SET isApplied = 0 WHERE operationId = (SELECT operationId FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot', 'project_snapshot') AND isApplied = 1 ORDER BY sequence DESC LIMIT 1)")
     suspend fun undoLatest(projectId: String): Int
 
-    @Query("UPDATE edit_operations SET isApplied = 1 WHERE operationId = (SELECT operationId FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot') AND isApplied = 0 ORDER BY sequence ASC LIMIT 1)")
+    @Query("UPDATE edit_operations SET isApplied = 1 WHERE operationId = (SELECT operationId FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot', 'project_snapshot') AND isApplied = 0 ORDER BY sequence ASC LIMIT 1)")
     suspend fun redoNext(projectId: String): Int
 
     @Query(GENERAL_REDO_BRANCH_DELETE_SQL)
     suspend fun discardRedoBranch(projectId: String)
 
-    @Query("SELECT COUNT(*) FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot') AND isApplied = 1")
+    @Query("SELECT COUNT(*) FROM edit_operations WHERE projectId = :projectId AND operationType NOT IN ('timeline_snapshot', 'photo_snapshot', 'project_snapshot') AND isApplied = 1")
     suspend fun appliedCount(projectId: String): Int
 
     @Query("DELETE FROM edit_operations WHERE projectId = :projectId")

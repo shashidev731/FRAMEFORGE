@@ -13,6 +13,8 @@ class ProjectRepository(
 ) {
     val projects: Flow<List<ProjectEntity>> = dao.observeProjects()
 
+    fun projectHistory(projectId: String): Flow<List<EditOperationEntity>> = editHistoryDao.observeProjectHistory(projectId)
+
     suspend fun create(name: String, type: String, ratio: String) {
         val cleanName = name.trim().ifBlank { "Untitled ${type.lowercase()} project" }
         val now = System.currentTimeMillis()
@@ -74,14 +76,50 @@ class ProjectRepository(
 
     suspend fun rename(id: String, name: String) {
         val cleanName = name.trim()
-        if (cleanName.isNotEmpty()) dao.rename(id, cleanName, System.currentTimeMillis())
+        if (cleanName.isNotEmpty()) {
+            updateWithHistory(id) { dao.rename(id, cleanName, System.currentTimeMillis()) }
+        }
     }
 
     suspend fun updateAspectRatio(id: String, aspectRatio: String) {
-        if (aspectRatio.isNotBlank()) dao.updateAspectRatio(id, aspectRatio, System.currentTimeMillis())
+        if (aspectRatio.isNotBlank()) {
+            updateWithHistory(id) { dao.updateAspectRatio(id, aspectRatio, System.currentTimeMillis()) }
+        }
     }
 
     suspend fun updateResolutionAndFps(id: String, resolution: String, frameRate: Int) {
-        dao.updateResolutionAndFps(id, resolution, frameRate, System.currentTimeMillis())
+        updateWithHistory(id) {
+            dao.updateResolutionAndFps(id, resolution, frameRate, System.currentTimeMillis())
+        }
+    }
+
+    suspend fun undoSettings(projectId: String): Boolean = database.withTransaction {
+        val operation = editHistoryDao.undoProjectSnapshot(projectId) ?: return@withTransaction false
+        val snapshot = ProjectSnapshotCodec.decode(operation.payload).before
+        dao.upsert(snapshot.copy(updatedAt = System.currentTimeMillis()))
+        true
+    }
+
+    suspend fun redoSettings(projectId: String): Boolean = database.withTransaction {
+        val operation = editHistoryDao.redoProjectSnapshot(projectId) ?: return@withTransaction false
+        val snapshot = ProjectSnapshotCodec.decode(operation.payload).after
+        dao.upsert(snapshot.copy(updatedAt = System.currentTimeMillis()))
+        true
+    }
+
+    private suspend fun updateWithHistory(projectId: String, update: suspend () -> Unit) {
+        database.withTransaction {
+            val before = dao.find(projectId) ?: return@withTransaction
+            update()
+            val after = dao.find(projectId) ?: return@withTransaction
+            if (before.copy(updatedAt = after.updatedAt) != after) {
+                editHistoryDao.appendProjectSnapshot(
+                    projectId = projectId,
+                    payload = ProjectSnapshotCodec.encode(before, after),
+                    operationId = UUID.randomUUID().toString(),
+                    createdAt = System.currentTimeMillis()
+                )
+            }
+        }
     }
 }

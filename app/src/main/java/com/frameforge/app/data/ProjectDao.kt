@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ProjectDao {
     @Query("SELECT * FROM projects ORDER BY updatedAt DESC") fun observeProjects(): Flow<List<ProjectEntity>>
+    @Query("SELECT * FROM projects WHERE id = :id LIMIT 1") suspend fun find(id: String): ProjectEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(project: ProjectEntity)
     @Query("DELETE FROM projects WHERE id = :id") suspend fun delete(id: String)
     @Query("UPDATE projects SET name = :name, updatedAt = :updatedAt WHERE id = :id") suspend fun rename(id: String, name: String, updatedAt: Long)

@@ -25,6 +25,16 @@ class EditOperationDaoHistoryIsolationTest {
     }
 
     @Test
+    fun generalRedoPruningLeavesProjectSettingsSnapshotsAlone() {
+        assertTrue(GENERAL_REDO_BRANCH_DELETE_SQL.contains("project_snapshot"))
+        assertTrue(GENERAL_REDO_BRANCH_DELETE_SQL.contains("NOT IN"))
+        assertTrue(PROJECT_REDO_BRANCH_DELETE_SQL.contains("operationType = 'project_snapshot'"))
+        assertTrue(PROJECT_REDO_BRANCH_DELETE_SQL.contains("isApplied = 0"))
+        assertFalse(PROJECT_REDO_BRANCH_DELETE_SQL.contains("timeline_snapshot"))
+        assertFalse(PROJECT_REDO_BRANCH_DELETE_SQL.contains("photo_snapshot"))
+    }
+
+    @Test
     fun clearingPhotoHistoryDoesNotDeleteOtherOperationTypes() {
         assertTrue(PHOTO_HISTORY_DELETE_SQL.contains("operationType = 'photo_snapshot'"))
         assertFalse(PHOTO_HISTORY_DELETE_SQL.contains("timeline_snapshot"))
