@@ -18,14 +18,17 @@ internal object ProjectSnapshotCodec {
         return ProjectSnapshotPair(decodeProject(fields[1]), decodeProject(fields[2]))
     }
 
-    private fun encodeProject(project: ProjectEntity): String = listOf(
-        encodeText(project.id), encodeText(project.name), encodeText(project.type),
-        encodeText(project.aspectRatio), project.createdAt.toString(), project.updatedAt.toString(),
-        encodeText(project.resolution), project.frameRate.toString()
-    ).joinToString("|")
+    private fun encodeProject(project: ProjectEntity): String {
+        val fields = listOf(
+            encodeText(project.id), encodeText(project.name), encodeText(project.type),
+            encodeText(project.aspectRatio), project.createdAt.toString(), project.updatedAt.toString(),
+            encodeText(project.resolution), project.frameRate.toString()
+        ).joinToString("|")
+        return encodeText(fields)
+    }
 
     private fun decodeProject(payload: String): ProjectEntity {
-        val fields = payload.split("|")
+        val fields = decodeText(payload).split("|")
         require(fields.size == 8) { "Malformed project history snapshot" }
         val project = ProjectEntity(
             id = decodeText(fields[0]), name = decodeText(fields[1]), type = decodeText(fields[2]),
