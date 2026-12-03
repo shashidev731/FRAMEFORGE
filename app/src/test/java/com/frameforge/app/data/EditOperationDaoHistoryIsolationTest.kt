@@ -7,7 +7,7 @@ import org.junit.Test
 class EditOperationDaoHistoryIsolationTest {
     @Test
     fun generalRedoPruningLeavesTimelineAndPhotoSnapshotsAlone() {
-        assertTrue(GENERAL_REDO_BRANCH_DELETE_SQL.contains("operationType NOT IN ('timeline_snapshot', 'photo_snapshot')"))
+        assertTrue(GENERAL_REDO_BRANCH_DELETE_SQL.contains("operationType NOT IN ('timeline_snapshot', 'photo_snapshot', 'project_snapshot')"))
         assertTrue(GENERAL_REDO_BRANCH_DELETE_SQL.contains("isApplied = 0"))
     }
 
