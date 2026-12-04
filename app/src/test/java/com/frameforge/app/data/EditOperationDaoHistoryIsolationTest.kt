@@ -1,5 +1,6 @@
 package com.frameforge.app.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +33,15 @@ class EditOperationDaoHistoryIsolationTest {
         assertTrue(PROJECT_REDO_BRANCH_DELETE_SQL.contains("isApplied = 0"))
         assertFalse(PROJECT_REDO_BRANCH_DELETE_SQL.contains("timeline_snapshot"))
         assertFalse(PROJECT_REDO_BRANCH_DELETE_SQL.contains("photo_snapshot"))
+    }
+
+    @Test
+    fun projectHistoryRetentionOnlyPrunesOldProjectSnapshots() {
+        assertEquals(100, PROJECT_HISTORY_LIMIT)
+        assertTrue(PROJECT_HISTORY_PRUNE_SQL.contains("operationType = 'project_snapshot'"))
+        assertTrue(PROJECT_HISTORY_PRUNE_SQL.contains("ORDER BY sequence DESC LIMIT :maxEntries"))
+        assertFalse(PROJECT_HISTORY_PRUNE_SQL.contains("timeline_snapshot"))
+        assertFalse(PROJECT_HISTORY_PRUNE_SQL.contains("photo_snapshot"))
     }
 
     @Test
