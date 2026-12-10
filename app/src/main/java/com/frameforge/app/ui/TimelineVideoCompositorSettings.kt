@@ -11,6 +11,13 @@ import com.frameforge.app.data.effectiveClipDurationMs
 import com.frameforge.app.data.timelineClipVideoOpacity
 import com.frameforge.app.data.hasRenderableTimelineCrossfade
 
+/** Prevents preview/export from silently mixing clips belonging to different projects. */
+internal fun validateTimelineCompositionProject(clips: List<TimelineClipEntity>) {
+    require(clips.none { it.projectId.isBlank() } && clips.map { it.projectId }.distinct().size <= 1) {
+        "A timeline composition must contain clips from one project only."
+    }
+}
+
 internal data class TimelineVisualInput(
     val trackIndex: Int,
     val clip: TimelineClipEntity,

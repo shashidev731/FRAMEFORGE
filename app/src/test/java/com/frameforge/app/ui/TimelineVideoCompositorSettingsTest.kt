@@ -26,6 +26,20 @@ class TimelineVideoCompositorSettingsTest {
         TimelineTrackGroup(index, clips.toList())
 
     @Test
+    fun compositionRejectsMixedOrBlankProjectOwnership() {
+        val first = clip("first", 0, 0)
+        val second = clip("second", 0, 1).copy(projectId = "another-project")
+        validateTimelineCompositionProject(emptyList())
+        validateTimelineCompositionProject(listOf(first, clip("same", 0, 1)))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            validateTimelineCompositionProject(listOf(first, second))
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            validateTimelineCompositionProject(listOf(first.copy(projectId = " ")))
+        }
+    }
+
+    @Test
     fun eachVisualClipGetsAnInputAndSameTrackSuccessor() {
         val inputs = timelineVisualInputs(
             listOf(

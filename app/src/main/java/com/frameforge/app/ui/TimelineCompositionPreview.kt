@@ -548,6 +548,7 @@ internal fun buildTimelineComposition(
     clips: List<TimelineClipEntity>,
     exportConfiguration: ExportConfiguration? = null
 ): MediaComposition? {
+    validateTimelineCompositionProject(clips)
     // Every visual clip gets its own sequence so adjacent clips can overlap for a
     // true cross-dissolve. Stable track/start ordering is shared with compositor input IDs.
     val visualTracks = composableVisualTimelineTracks(clips)
