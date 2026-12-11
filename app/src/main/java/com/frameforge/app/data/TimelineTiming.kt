@@ -41,8 +41,9 @@ internal fun saturatingTimelineEndMs(startMs: Long, durationMs: Long): Long {
 internal fun sourceTimeAtTimelinePositionMs(clip: TimelineClipEntity, timelinePositionMs: Long): Long {
     val trimStartMs = normalizedClipTrimStartMs(clip)
     val trimEndMs = normalizedClipTrimEndMs(clip)
-    val elapsedTimelineMs = if (timelinePositionMs <= clip.timelineStartMs) 0L
-        else timelinePositionMs - clip.timelineStartMs
+    val timelineStartMs = clip.timelineStartMs.coerceAtLeast(0L)
+    val elapsedTimelineMs = if (timelinePositionMs <= timelineStartMs) 0L
+        else timelinePositionMs - timelineStartMs
     val sourceOffset = elapsedTimelineMs.toDouble() * effectiveClipSpeed(clip).toDouble()
     val roundedOffset = if (!sourceOffset.isFinite() || sourceOffset >= Long.MAX_VALUE.toDouble()) {
         Long.MAX_VALUE
@@ -53,9 +54,11 @@ internal fun sourceTimeAtTimelinePositionMs(clip: TimelineClipEntity, timelinePo
 }
 
 /** True only for a playhead strictly inside a clip's visible timeline interval. */
-internal fun isTimelinePositionInsideClip(clip: TimelineClipEntity, timelinePositionMs: Long): Boolean =
-    timelinePositionMs > clip.timelineStartMs &&
-        timelinePositionMs < saturatingTimelineEndMs(clip.timelineStartMs, effectiveClipDurationMs(clip))
+internal fun isTimelinePositionInsideClip(clip: TimelineClipEntity, timelinePositionMs: Long): Boolean {
+    val startMs = clip.timelineStartMs.coerceAtLeast(0L)
+    return timelinePositionMs > startMs &&
+        timelinePositionMs < saturatingTimelineEndMs(startMs, effectiveClipDurationMs(clip))
+}
 
 /** Keeps persisted audio volume finite and in the supported 0–100% range. */
 internal fun normalizedClipAudioVolume(volume: Float): Float =
