@@ -293,4 +293,14 @@ class TimelineTimingTest {
         assertEquals(1200L, effectiveClipDurationMs(media))
         assertEquals(1.0f, normalizedClipSpeed(media.speed))
     }
+    @Test
+    fun negativePersistedTimelineStartIsNormalizedForPlayheadMapping() {
+        val media = clip("negative-start", 0, 5_000L, trimStartMs = 500L, trimEndMs = 4_500L)
+            .copy(timelineStartMs = -2_000L)
+
+        assertEquals(1_500L, sourceTimeAtTimelinePositionMs(media, 1_000L))
+        assertEquals(false, isTimelinePositionInsideClip(media, 0L))
+        assertEquals(true, isTimelinePositionInsideClip(media, 1_000L))
+    }
+
 }
