@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -39,6 +40,9 @@ fun AudioWaveform(uriText: String, durationMs: Long = 0L, modifier: Modifier = M
         try {
             peaks = withContext(Dispatchers.IO) { extractAudioWaveformPeaks(context, Uri.parse(uriText), durationMs = durationMs) }
             failed = peaks.isEmpty()
+        } catch (cancelled: CancellationException) {
+            // Do not turn a replaced/removed waveform request into a visible decode failure.
+            throw cancelled
         } catch (_: Exception) {
             failed = true
         }
