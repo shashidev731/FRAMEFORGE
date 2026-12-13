@@ -153,6 +153,9 @@ internal suspend fun extractAudioWaveformPeaks(
                             else -> 2
                         }
                         while (pcm.remaining() >= bytesPerSample) {
+                            // Large decoder output buffers can contain many samples; keep cancellation
+                            // responsive even when processing a single buffer takes noticeable time.
+                            if ((totalSamples and 0xFFF) == 0L) currentCoroutineContext().ensureActive()
                             val amplitude = when (encoding) {
                                 AudioFormat.ENCODING_PCM_FLOAT -> abs(pcm.float).coerceIn(0f, 1f)
                                 AudioFormat.ENCODING_PCM_8BIT -> abs((pcm.get().toInt() and 0xFF) - 128) / 128f
