@@ -104,6 +104,10 @@ internal suspend fun extractAudioWaveformPeaks(
         codec.start()
 
         val peaks = FloatArray(bucketCount)
+        val fallbackChunkPeaks = ArrayList<Float>()
+        var fallbackChunkPeak = 0f
+        var fallbackChunkSamples = 0
+        val fallbackChunkSize = 2_048
         var totalSamples = 0L
         var inputDone = false
         var outputDone = false
@@ -162,13 +166,18 @@ internal suspend fun extractAudioWaveformPeaks(
                                 else -> abs(pcm.short.toInt() / 32768f)
                             }
                             maxAmplitude = max(maxAmplitude, amplitude)
-                            val bucket = if (expectedSamples > 0L) {
-                                ((totalSamples * bucketCount) / expectedSamples).toInt().coerceIn(0, bucketCount - 1)
+                            if (expectedSamples > 0L) {
+                                val bucket = ((totalSamples * bucketCount) / expectedSamples).toInt().coerceIn(0, bucketCount - 1)
+                                peaks[bucket] = max(peaks[bucket], amplitude)
                             } else {
-                                ((info.presentationTimeUs.coerceAtLeast(0L) * bucketCount) /
-                                    max(1L, effectiveDurationUs)).toInt().coerceIn(0, bucketCount - 1)
+                                fallbackChunkPeak = max(fallbackChunkPeak, amplitude)
+                                fallbackChunkSamples++
+                                if (fallbackChunkSamples == fallbackChunkSize) {
+                                    fallbackChunkPeaks += fallbackChunkPeak
+                                    fallbackChunkPeak = 0f
+                                    fallbackChunkSamples = 0
+                                }
                             }
-                            peaks[bucket] = max(peaks[bucket], amplitude)
                             totalSamples++
                         }
                     }
@@ -180,6 +189,10 @@ internal suspend fun extractAudioWaveformPeaks(
         }
 
         if (totalSamples == 0L || maxAmplitude <= 0f) return emptyList()
+        if (expectedSamples <= 0L) {
+            if (fallbackChunkSamples > 0) fallbackChunkPeaks += fallbackChunkPeak
+            distributeWaveformPeaks(fallbackChunkPeaks, bucketCount).copyInto(peaks)
+        }
         val normalization = peaks.maxOrNull()?.takeIf { it > 0f } ?: maxAmplitude
         return peaks.map { (it / normalization).coerceIn(0f, 1f) }
     } finally {
