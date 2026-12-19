@@ -18,7 +18,9 @@ internal fun distributeWaveformPeaks(sourcePeaks: List<Float>, bucketCount: Int)
         val nextBoundary = ((index + 1L) * bucketCount / sourcePeaks.size)
             .toInt().coerceAtLeast(firstBucket + 1)
             .coerceAtMost(bucketCount)
-        val amplitude = peak.coerceIn(0f, 1f)
+        // Decoder float PCM may contain NaN or infinity for malformed streams.
+        // Treat non-finite values as silence so one bad sample cannot poison normalization.
+        val amplitude = if (peak.isFinite()) peak.coerceIn(0f, 1f) else 0f
         for (bucket in firstBucket until nextBoundary) {
             result[bucket] = maxOf(result[bucket], amplitude)
         }
