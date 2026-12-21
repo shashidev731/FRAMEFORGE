@@ -160,11 +160,15 @@ internal suspend fun extractAudioWaveformPeaks(
                             // Large decoder output buffers can contain many samples; keep cancellation
                             // responsive even when processing a single buffer takes noticeable time.
                             if ((totalSamples and 0xFFF) == 0L) currentCoroutineContext().ensureActive()
-                            val amplitude = when (encoding) {
-                                AudioFormat.ENCODING_PCM_FLOAT -> abs(pcm.float).coerceIn(0f, 1f)
+                            val rawAmplitude = when (encoding) {
+                                AudioFormat.ENCODING_PCM_FLOAT -> abs(pcm.float)
                                 AudioFormat.ENCODING_PCM_8BIT -> abs((pcm.get().toInt() and 0xFF) - 128) / 128f
                                 else -> abs(pcm.short.toInt() / 32768f)
                             }
+                            // PCM_FLOAT decoders may emit NaN or infinity for corrupt samples.
+                            // Sanitize before max()/bucket accumulation so one bad sample cannot
+                            // poison every later waveform bucket or its normalization value.
+                            val amplitude = sanitizeWaveformAmplitude(rawAmplitude)
                             maxAmplitude = max(maxAmplitude, amplitude)
                             if (expectedSamples > 0L) {
                                 val bucket = ((totalSamples * bucketCount) / expectedSamples).toInt().coerceIn(0, bucketCount - 1)
@@ -201,3 +205,7 @@ internal suspend fun extractAudioWaveformPeaks(
         runCatching { extractor.release() }
     }
 }
+
+
+internal fun sanitizeWaveformAmplitude(value: Float): Float =
+    if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
