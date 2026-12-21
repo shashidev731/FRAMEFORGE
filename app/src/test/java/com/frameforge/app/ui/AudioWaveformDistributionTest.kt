@@ -36,6 +36,18 @@ class AudioWaveformDistributionTest {
         )
     }
 
+    @Test fun decodedPcmSamplesSanitizeNonFiniteValues() {
+        assertEquals(0f, sanitizeWaveformAmplitude(Float.NaN), 0f)
+        assertEquals(0f, sanitizeWaveformAmplitude(Float.POSITIVE_INFINITY), 0f)
+        assertEquals(0f, sanitizeWaveformAmplitude(Float.NEGATIVE_INFINITY), 0f)
+        assertEquals(0.6f, sanitizeWaveformAmplitude(0.6f), 0f)
+    }
+
+    @Test fun decodedPcmSamplesClampOutOfRangeValues() {
+        assertEquals(0f, sanitizeWaveformAmplitude(-1f), 0f)
+        assertEquals(1f, sanitizeWaveformAmplitude(2f), 0f)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsZeroBuckets() {
         distributeWaveformPeaks(listOf(0.5f), 0)
