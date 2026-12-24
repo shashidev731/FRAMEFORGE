@@ -20,4 +20,24 @@ class TimelineAudioFadesTest {
     @Test fun negativeFadeValuesAreClamped() {
         assertEquals(0L to 100L, normalizedClipAudioFades(100L, -20L, 120L))
     }
+    @Test fun trimmedAudioFadesAreClampedToVisibleDuration() {
+        val clip = TimelineClipEntity(
+            clipId = "trimmed-audio",
+            projectId = "project",
+            mediaUri = "content://media/audio",
+            displayName = "audio",
+            mimeType = "audio/mp4",
+            trackIndex = 1,
+            position = 0,
+            trimStartMs = 2_000L,
+            trimEndMs = 3_000L,
+            durationMs = 10_000L,
+            createdAt = 1L
+        )
+
+        val visibleDuration = visibleClipDurationMs(clip)
+        assertEquals(1_000L, visibleDuration)
+        assertEquals(500L to 500L, normalizedClipAudioFades(visibleDuration, 800L, 800L))
+    }
+
 }
