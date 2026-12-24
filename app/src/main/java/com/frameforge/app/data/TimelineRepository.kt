@@ -92,7 +92,7 @@ class TimelineRepository(
     suspend fun setAudioMix(clipId: String, volume: Float, fadeInMs: Long, fadeOutMs: Long) {
         val clip = dao.find(clipId) ?: return
         val normalizedVolume = normalizedClipAudioVolume(volume)
-        val (normalizedFadeIn, normalizedFadeOut) = normalizedClipAudioFades(clip.durationMs, fadeInMs, fadeOutMs)
+        val (normalizedFadeIn, normalizedFadeOut) = normalizedClipAudioFades(visibleClipDurationMs(clip), fadeInMs, fadeOutMs)
         if (normalizedVolume == clip.audioVolume && normalizedFadeIn == clip.audioFadeInMs && normalizedFadeOut == clip.audioFadeOutMs) return
         recordSnapshot(clip.projectId) {
             dao.setAudioMix(clipId, normalizedVolume, normalizedFadeIn, normalizedFadeOut)
