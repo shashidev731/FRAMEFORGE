@@ -28,6 +28,10 @@ internal const val PHOTO_SOURCE_HISTORY_DELETE_SQL =
 internal const val TIMELINE_REDO_BRANCH_DELETE_SQL =
     "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'timeline_snapshot' AND isApplied = 0"
 
+internal const val TIMELINE_HISTORY_LIMIT = 100
+internal const val TIMELINE_HISTORY_PRUNE_SQL =
+    "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'timeline_snapshot' AND operationId NOT IN (SELECT operationId FROM edit_operations WHERE projectId = :projectId AND operationType = 'timeline_snapshot' ORDER BY sequence DESC LIMIT :maxEntries)"
+
 internal const val PROJECT_REDO_BRANCH_DELETE_SQL =
     "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'project_snapshot' AND isApplied = 0"
 
@@ -91,6 +95,9 @@ interface EditOperationDao {
     @Query(PROJECT_HISTORY_PRUNE_SQL)
     suspend fun pruneProjectHistory(projectId: String, maxEntries: Int)
 
+    @Query(TIMELINE_HISTORY_PRUNE_SQL)
+    suspend fun pruneTimelineHistory(projectId: String, maxEntries: Int)
+
     @Query("SELECT * FROM edit_operations WHERE projectId = :projectId AND operationType = 'timeline_snapshot' AND isApplied = 1 ORDER BY sequence DESC LIMIT 1")
     suspend fun latestAppliedTimeline(projectId: String): EditOperationEntity?
 
@@ -136,10 +143,12 @@ interface EditOperationDao {
     }
 
 
+    @Transaction
     suspend fun appendTimelineSnapshot(projectId: String, payload: String, operationId: String, createdAt: Long) {
         discardTimelineRedo(projectId)
         val sequence = nextSequence(projectId)
         insert(EditOperationEntity(operationId, projectId, sequence, "timeline_snapshot", payload, createdAt))
+        pruneTimelineHistory(projectId, TIMELINE_HISTORY_LIMIT)
     }
 
     @Transaction

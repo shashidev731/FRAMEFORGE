@@ -45,6 +45,15 @@ class EditOperationDaoHistoryIsolationTest {
     }
 
     @Test
+    fun timelineHistoryRetentionOnlyPrunesOldTimelineSnapshots() {
+        assertEquals(100, TIMELINE_HISTORY_LIMIT)
+        assertTrue(TIMELINE_HISTORY_PRUNE_SQL.contains("operationType = 'timeline_snapshot'"))
+        assertTrue(TIMELINE_HISTORY_PRUNE_SQL.contains("ORDER BY sequence DESC LIMIT :maxEntries"))
+        assertFalse(TIMELINE_HISTORY_PRUNE_SQL.contains("photo_snapshot"))
+        assertFalse(TIMELINE_HISTORY_PRUNE_SQL.contains("project_snapshot"))
+    }
+
+    @Test
     fun clearingPhotoHistoryDoesNotDeleteOtherOperationTypes() {
         assertTrue(PHOTO_HISTORY_DELETE_SQL.contains("operationType = 'photo_snapshot'"))
         assertFalse(PHOTO_HISTORY_DELETE_SQL.contains("timeline_snapshot"))
