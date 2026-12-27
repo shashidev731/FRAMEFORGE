@@ -54,6 +54,17 @@ class EditOperationDaoHistoryIsolationTest {
     }
 
     @Test
+    fun photoHistoryRetentionIsBoundedAndSourceScoped() {
+        assertEquals(100, PHOTO_HISTORY_LIMIT)
+        assertTrue(PHOTO_HISTORY_PRUNE_SQL.contains("operationType = 'photo_snapshot'"))
+        assertTrue(PHOTO_HISTORY_PRUNE_SQL.contains("ORDER BY sequence DESC LIMIT :maxEntries"))
+        assertFalse(PHOTO_HISTORY_PRUNE_SQL.contains("timeline_snapshot"))
+        assertTrue(PHOTO_SOURCE_HISTORY_PRUNE_SQL.contains(PHOTO_SOURCE_MATCH_SQL))
+        assertTrue(PHOTO_SOURCE_HISTORY_PRUNE_SQL.contains("ORDER BY sequence DESC LIMIT :maxEntries"))
+        assertFalse(PHOTO_SOURCE_HISTORY_PRUNE_SQL.contains("timeline_snapshot"))
+    }
+
+    @Test
     fun clearingPhotoHistoryDoesNotDeleteOtherOperationTypes() {
         assertTrue(PHOTO_HISTORY_DELETE_SQL.contains("operationType = 'photo_snapshot'"))
         assertFalse(PHOTO_HISTORY_DELETE_SQL.contains("timeline_snapshot"))
