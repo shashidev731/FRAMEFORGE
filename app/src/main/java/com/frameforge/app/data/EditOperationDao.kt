@@ -16,14 +16,14 @@ internal const val PHOTO_REDO_BRANCH_DELETE_SQL =
 internal const val PHOTO_HISTORY_DELETE_SQL =
     "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot'"
 
+internal const val PHOTO_SOURCE_MATCH_SQL =
+    "substr(payload, 1, length('PHS1|' || :sourceUriToken || '|')) = 'PHS1|' || :sourceUriToken || '|'"
+
 internal const val PHOTO_HISTORY_LIMIT = 100
 internal const val PHOTO_HISTORY_PRUNE_SQL =
     "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' AND operationId NOT IN (SELECT operationId FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' ORDER BY sequence DESC LIMIT :maxEntries)"
 internal const val PHOTO_SOURCE_HISTORY_PRUNE_SQL =
     "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' AND $PHOTO_SOURCE_MATCH_SQL AND operationId NOT IN (SELECT operationId FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' AND $PHOTO_SOURCE_MATCH_SQL ORDER BY sequence DESC LIMIT :maxEntries)"
-
-internal const val PHOTO_SOURCE_MATCH_SQL =
-    "substr(payload, 1, length('PHS1|' || :sourceUriToken || '|')) = 'PHS1|' || :sourceUriToken || '|'"
 
 internal const val PHOTO_SOURCE_REDO_BRANCH_DELETE_SQL =
     "DELETE FROM edit_operations WHERE projectId = :projectId AND operationType = 'photo_snapshot' AND $PHOTO_SOURCE_MATCH_SQL AND isApplied = 0"
