@@ -127,6 +127,7 @@ interface EditOperationDao {
 
 
 
+    @Transaction
     suspend fun undoTimeline(projectId: String): EditOperationEntity? {
         val operation = latestAppliedTimeline(projectId) ?: return null
         setApplied(operation.operationId, false)
@@ -134,6 +135,7 @@ interface EditOperationDao {
     }
 
 
+    @Transaction
     suspend fun redoTimeline(projectId: String): EditOperationEntity? {
         val operation = nextTimelineRedo(projectId) ?: return null
         setApplied(operation.operationId, true)
