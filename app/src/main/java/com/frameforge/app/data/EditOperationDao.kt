@@ -159,6 +159,8 @@ interface EditOperationDao {
 
     @Transaction
     suspend fun appendTimelineSnapshot(projectId: String, payload: String, operationId: String, createdAt: Long) {
+        // Avoid creating an undo step when the editor serializes an unchanged timeline.
+        if (latestAppliedTimeline(projectId)?.payload == payload) return
         discardTimelineRedo(projectId)
         val sequence = nextSequence(projectId)
         insert(EditOperationEntity(operationId, projectId, sequence, "timeline_snapshot", payload, createdAt))
